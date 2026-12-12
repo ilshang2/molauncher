@@ -10,6 +10,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.*
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
@@ -74,8 +75,27 @@ private fun formatLunarDate(now: ZonedDateTime): String = runCatching {
         day < 30 -> "廿${digits[day - 21]}"
         else -> "三十"
     }
-    "農曆 $leap$monthName$dayName · $ganZhi"
+    "農曆 $leap$monthName$dayName · ${ganZhi.removeSuffix("年")}"
 }.getOrDefault("")
+
+private fun formatTimezoneChip(now: ZonedDateTime): String {
+    val totalSec = now.offset.totalSeconds
+    val gmt = if (totalSec == 0) "UTC" else "GMT${now.offset.id.replace(":00", "").replace("+0", "+").replace("-0", "-")}"
+    val place = when (now.zone.id) {
+        "Asia/Taipei" -> "台北"
+        "Asia/Tokyo" -> "東京"
+        "Asia/Seoul" -> "首爾"
+        "Asia/Hong_Kong" -> "香港"
+        "Asia/Singapore" -> "新加坡"
+        "Asia/Bangkok" -> "曼谷"
+        "Europe/London" -> "倫敦"
+        "Europe/Paris" -> "巴黎"
+        "America/New_York" -> "紐約"
+        "America/Los_Angeles" -> "洛杉磯"
+        else -> now.zone.id.substringAfterLast('/').replace('_', ' ')
+    }
+    return "$place $gmt"
+}
 
 class DashboardActivity : ComponentActivity() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -203,6 +223,11 @@ class DashboardActivity : ComponentActivity() {
         try { startActivity(intent) } catch (_: Exception) { message("暫時無法開啟應用程式。") }
     }
 
+    private fun openDateSettings() {
+        try { startActivity(Intent(Settings.ACTION_DATE_SETTINGS)) }
+        catch (_: Exception) { openApp("com.android.settings") }
+    }
+
     private fun bindWidget(info: AppWidgetProviderInfo) {
         chooseWidget = false
         pendingProvider = info.provider
@@ -303,7 +328,8 @@ class DashboardActivity : ComponentActivity() {
     }
 
     @Composable private fun Hero() {
-        val lunar = remember(now.toLocalDate()) { formatLunarDate(now) }
+        val lunar = remember(now.toLocalDate(), now.zone) { formatLunarDate(now) }
+        val tzChip = remember(now.zone, now.offset) { formatTimezoneChip(now) }
         Row(
             Modifier
                 .fillMaxWidth()
@@ -312,33 +338,40 @@ class DashboardActivity : ComponentActivity() {
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+            Column(
+                Modifier.weight(1f).clickable { openDateSettings() },
+                verticalArrangement = Arrangement.Center
+            ) {
                 Text(
-                    now.format(DateTimeFormatter.ofPattern("M月d日 · EEEE", Locale.TAIWAN)),
+                    "$tzChip ▾",
                     fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = InkTheme.SubInk
+                    fontWeight = FontWeight.Medium,
+                    color = InkTheme.SubInk,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    now.format(DateTimeFormatter.ofPattern("HH:mm")),
-                    fontFamily = FontFamily.SansSerif,
-                    fontSize = 42.sp,
+                    now.format(DateTimeFormatter.ofPattern("M月d日 E", Locale.TAIWAN)),
+                    fontSize = 25.sp,
                     fontWeight = FontWeight.Bold,
-                    lineHeight = 46.sp,
-                    color = InkTheme.Ink
+                    lineHeight = 32.sp,
+                    color = InkTheme.Ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(vertical = 3.dp)
                 )
-                if (lunar.isNotEmpty()) {
-                    Text(
-                        lunar,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = InkTheme.SubInk,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+                val clockText = now.format(DateTimeFormatter.ofPattern("HH:mm"))
+                val bottomLine = if (lunar.isNotEmpty()) "$clockText · $lunar" else clockText
+                Text(
+                    bottomLine,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = InkTheme.SubInk,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
-            Box(Modifier.padding(horizontal = 14.dp).width(1.5.dp).height(76.dp).background(InkTheme.Divider))
+            Box(Modifier.padding(horizontal = 14.dp).width(1.5.dp).height(66.dp).background(InkTheme.Divider))
             WeatherPanel(now, weatherRefresh, Modifier.weight(1f))
         }
     }
