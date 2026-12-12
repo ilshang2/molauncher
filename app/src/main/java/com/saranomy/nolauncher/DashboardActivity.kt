@@ -13,6 +13,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.*
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -233,16 +234,16 @@ class DashboardActivity : ComponentActivity() {
             Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
                 TopHeader()
                 HorizontalDivider(thickness = 2.dp, color = InkTheme.HeaderRule)
-                Spacer(Modifier.height(14.dp))
                 Column(
                     Modifier.weight(1f).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
+                    Spacer(Modifier.height(0.dp))
                     Hero()
                     WidgetCard()
-                    FavoritesCard()
-                    Spacer(Modifier.height(10.dp))
                 }
+                HorizontalDivider(thickness = 2.dp, color = InkTheme.HeaderRule)
+                FavoritesDock()
             }
         }
         if (chooseApps) AppPicker()
@@ -377,26 +378,37 @@ class DashboardActivity : ComponentActivity() {
         }
     }
 
-    @Composable private fun FavoritesCard() {
+    @OptIn(ExperimentalFoundationApi::class)
+    @Composable private fun FavoritesDock() {
         val chosen = favorites.mapNotNull { pkg -> apps.find { it.packageName == pkg } }.take(6)
-        SectionCard("常用應用", if (chosen.isEmpty()) "尚未選取" else "${chosen.size} 個", {
-            SectionAction("編輯") { chooseApps = true }
-        }) {
+        Column(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 10.dp)) {
             if (chosen.isEmpty()) {
-                Text("點擊右上「編輯」加入常用閱讀器與工具。", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = InkTheme.SubInk)
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("尚未選擇常用應用", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = InkTheme.SubInk, modifier = Modifier.weight(1f))
+                    SectionAction("選擇應用") { chooseApps = true }
+                }
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     chosen.chunked(3).forEach { row ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             row.forEach { app ->
                                 Column(
-                                    Modifier.weight(1f).clickable { openApp(app.packageName) }.padding(vertical = 8.dp),
+                                    Modifier
+                                        .weight(1f)
+                                        .combinedClickable(
+                                            onClick = { openApp(app.packageName) },
+                                            onLongClick = { chooseApps = true }
+                                        )
+                                        .padding(vertical = 6.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
                                     Image(
                                         app.icon.asImageBitmap(),
                                         contentDescription = null,
-                                        modifier = Modifier.size(70.dp),
+                                        modifier = Modifier.size(72.dp),
                                         colorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
                                     )
                                     Spacer(Modifier.height(8.dp))
@@ -406,6 +418,15 @@ class DashboardActivity : ComponentActivity() {
                             repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    Text(
+                        "編輯（長按圖示亦可）",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = InkTheme.SubInk,
+                        modifier = Modifier.clickable { chooseApps = true }.padding(horizontal = 6.dp, vertical = 4.dp)
+                    )
                 }
             }
         }
