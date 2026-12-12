@@ -24,7 +24,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -241,9 +243,10 @@ class DashboardActivity : ComponentActivity() {
                     Spacer(Modifier.height(0.dp))
                     Hero()
                     WidgetCard()
+                    HorizontalDivider(thickness = 2.dp, color = InkTheme.HeaderRule)
+                    FavoritesDock()
+                    Spacer(Modifier.height(8.dp))
                 }
-                HorizontalDivider(thickness = 2.dp, color = InkTheme.HeaderRule)
-                FavoritesDock()
             }
         }
         if (chooseApps) AppPicker()
@@ -381,7 +384,7 @@ class DashboardActivity : ComponentActivity() {
     @OptIn(ExperimentalFoundationApi::class)
     @Composable private fun FavoritesDock() {
         val chosen = favorites.mapNotNull { pkg -> apps.find { it.packageName == pkg } }.take(6)
-        Column(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 10.dp)) {
+        Column(Modifier.fillMaxWidth()) {
             if (chosen.isEmpty()) {
                 Row(
                     Modifier.fillMaxWidth().padding(vertical = 16.dp),
@@ -391,10 +394,14 @@ class DashboardActivity : ComponentActivity() {
                     SectionAction("選擇應用") { chooseApps = true }
                 }
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    chosen.chunked(3).forEach { row ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            row.forEach { app ->
+                val rows = chosen.chunked(3)
+                rows.forEachIndexed { rowIdx, row ->
+                    if (rowIdx > 0) DashedHorizontalDivider(Modifier.fillMaxWidth())
+                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                        for (colIdx in 0 until 3) {
+                            if (colIdx > 0) DashedVerticalDivider(Modifier.fillMaxHeight())
+                            val app = row.getOrNull(colIdx)
+                            if (app != null) {
                                 Column(
                                     Modifier
                                         .weight(1f)
@@ -402,7 +409,7 @@ class DashboardActivity : ComponentActivity() {
                                             onClick = { openApp(app.packageName) },
                                             onLongClick = { chooseApps = true }
                                         )
-                                        .padding(vertical = 6.dp),
+                                        .padding(horizontal = 6.dp, vertical = 14.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
                                     Image(
@@ -414,12 +421,13 @@ class DashboardActivity : ComponentActivity() {
                                     Spacer(Modifier.height(8.dp))
                                     Text(app.label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = InkTheme.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
+                            } else {
+                                Spacer(Modifier.weight(1f))
                             }
-                            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.End) {
                     Text(
                         "編輯（長按圖示亦可）",
                         fontSize = 12.sp,
@@ -429,6 +437,32 @@ class DashboardActivity : ComponentActivity() {
                     )
                 }
             }
+        }
+    }
+
+    @Composable private fun DashedHorizontalDivider(modifier: Modifier = Modifier) {
+        Canvas(modifier.height(1.dp)) {
+            val px = size.height
+            drawLine(
+                color = InkTheme.Divider,
+                start = Offset(0f, px / 2f),
+                end = Offset(size.width, px / 2f),
+                strokeWidth = 1.dp.toPx(),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
+            )
+        }
+    }
+
+    @Composable private fun DashedVerticalDivider(modifier: Modifier = Modifier) {
+        Canvas(modifier.width(1.dp)) {
+            val px = size.width
+            drawLine(
+                color = InkTheme.Divider,
+                start = Offset(px / 2f, 0f),
+                end = Offset(px / 2f, size.height),
+                strokeWidth = 1.dp.toPx(),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
+            )
         }
     }
 
