@@ -4,6 +4,8 @@ package com.saranomy.nolauncher
 import android.app.Activity
 import android.appwidget.AppWidgetProviderInfo
 import android.content.*
+import android.icu.util.ChineseCalendar
+import android.icu.util.TimeZone as IcuTimeZone
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -47,9 +49,33 @@ private object InkTheme {
     val SubInk = Color(0xFF1A1A1A)
     val CardBorder = Color.Black
     val Divider = Color(0xFF222222)
+    val DashedDivider = Color(0xFF999999)
     val HeaderRule = Color.Black
     val Radius = 10.dp
 }
+
+private fun formatLunarDate(now: ZonedDateTime): String = runCatching {
+    val cal = ChineseCalendar(IcuTimeZone.getTimeZone(now.zone.id)).apply {
+        timeInMillis = now.toInstant().toEpochMilli()
+    }
+    val stems = arrayOf("甲", "乙", "丙", "丁", "戊", "己", "庚", "辛", "壬", "癸")
+    val branches = arrayOf("子", "丑", "寅", "卯", "辰", "巳", "午", "未", "申", "酉", "戌", "亥")
+    val months = arrayOf("正", "二", "三", "四", "五", "六", "七", "八", "九", "十", "十一", "十二")
+    val digits = arrayOf("一", "二", "三", "四", "五", "六", "七", "八", "九", "十")
+    val cycleYear = cal.get(ChineseCalendar.YEAR)
+    val ganZhi = "${stems[(cycleYear - 1).mod(10)]}${branches[(cycleYear - 1).mod(12)]}年"
+    val leap = if (cal.get(ChineseCalendar.IS_LEAP_MONTH) == 1) "閏" else ""
+    val monthName = months[cal.get(ChineseCalendar.MONTH).coerceIn(0, 11)] + "月"
+    val day = cal.get(ChineseCalendar.DAY_OF_MONTH)
+    val dayName = when {
+        day <= 10 -> "初${digits[day - 1]}"
+        day < 20 -> "十${digits[day - 11]}"
+        day == 20 -> "二十"
+        day < 30 -> "廿${digits[day - 21]}"
+        else -> "三十"
+    }
+    "農曆 $leap$monthName$dayName · $ganZhi"
+}.getOrDefault("")
 
 class DashboardActivity : ComponentActivity() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -277,6 +303,7 @@ class DashboardActivity : ComponentActivity() {
     }
 
     @Composable private fun Hero() {
+        val lunar = remember(now.toLocalDate()) { formatLunarDate(now) }
         Row(
             Modifier
                 .fillMaxWidth()
@@ -289,20 +316,29 @@ class DashboardActivity : ComponentActivity() {
                 Text(
                     now.format(DateTimeFormatter.ofPattern("M月d日 · EEEE", Locale.TAIWAN)),
                     fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = FontWeight.SemiBold,
                     color = InkTheme.SubInk
                 )
-                Spacer(Modifier.height(2.dp))
                 Text(
                     now.format(DateTimeFormatter.ofPattern("HH:mm")),
                     fontFamily = FontFamily.SansSerif,
                     fontSize = 42.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Bold,
                     lineHeight = 46.sp,
                     color = InkTheme.Ink
                 )
+                if (lunar.isNotEmpty()) {
+                    Text(
+                        lunar,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = InkTheme.SubInk,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
-            Box(Modifier.padding(horizontal = 14.dp).width(1.5.dp).height(68.dp).background(InkTheme.Divider))
+            Box(Modifier.padding(horizontal = 14.dp).width(1.5.dp).height(76.dp).background(InkTheme.Divider))
             WeatherPanel(now, weatherRefresh, Modifier.weight(1f))
         }
     }
@@ -444,11 +480,11 @@ class DashboardActivity : ComponentActivity() {
         Canvas(modifier.height(1.dp)) {
             val px = size.height
             drawLine(
-                color = InkTheme.Divider,
+                color = InkTheme.DashedDivider,
                 start = Offset(0f, px / 2f),
                 end = Offset(size.width, px / 2f),
-                strokeWidth = 1.dp.toPx(),
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
+                strokeWidth = 0.8.dp.toPx(),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f)
             )
         }
     }
@@ -457,11 +493,11 @@ class DashboardActivity : ComponentActivity() {
         Canvas(modifier.width(1.dp)) {
             val px = size.width
             drawLine(
-                color = InkTheme.Divider,
+                color = InkTheme.DashedDivider,
                 start = Offset(px / 2f, 0f),
                 end = Offset(px / 2f, size.height),
-                strokeWidth = 1.dp.toPx(),
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
+                strokeWidth = 0.8.dp.toPx(),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f)
             )
         }
     }
