@@ -131,7 +131,7 @@ class DashboardActivity : ComponentActivity() {
                 packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
                     .filter { it.activityInfo.packageName !in setOf(packageName, "com.saranomy.nolauncher", "com.saranomy.nolauncher.wave") }
                     .distinctBy { it.activityInfo.packageName }
-                    .mapNotNull { ri -> runCatching { DeskApp(ri.activityInfo.packageName, ri.loadLabel(packageManager).toString(), ri.loadIcon(packageManager).toBitmap(96, 96)) }.getOrNull() }
+                    .mapNotNull { ri -> runCatching { DeskApp(ri.activityInfo.packageName, ri.loadLabel(packageManager).toString(), ri.loadIcon(packageManager).toBitmap(160, 160)) }.getOrNull() }
                     .sortedBy { it.label }
             }
         }
@@ -385,21 +385,21 @@ class DashboardActivity : ComponentActivity() {
             if (chosen.isEmpty()) {
                 Text("點擊右上「編輯」加入常用閱讀器與工具。", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = InkTheme.SubInk)
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     chosen.chunked(3).forEach { row ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             row.forEach { app ->
                                 Column(
-                                    Modifier.weight(1f).clickable { openApp(app.packageName) }.padding(vertical = 6.dp),
+                                    Modifier.weight(1f).clickable { openApp(app.packageName) }.padding(vertical = 8.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
                                     Image(
                                         app.icon.asImageBitmap(),
                                         contentDescription = null,
-                                        modifier = Modifier.size(48.dp),
+                                        modifier = Modifier.size(70.dp),
                                         colorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
                                     )
-                                    Spacer(Modifier.height(6.dp))
+                                    Spacer(Modifier.height(8.dp))
                                     Text(app.label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = InkTheme.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
