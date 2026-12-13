@@ -1,0 +1,522 @@
+# momoBOOK（Moaan EPD108 / RK3566）開放式改機標準手冊
+
+本資料夾整理 2026-12-08 於 macOS 實機改裝 **momoBOOK**（Android 11、`rk3566_eink`）的完整流程、原理與可重複使用檔案，供未來第二台機器比照辦理。所有工具腳本與模組均位於本倉庫 `momobook/` 目錄，**以下指令預設於本倉庫根目錄（`molauncher/`）執行**。
+
+- **閱讀桌面 App 原始碼**：位於本倉庫根目錄（[README.md](../README.md)）
+- **參考文檔**：
+  - [Read with Pro：momoBOOK 改開放式（主機板 Moaan EPD108、RK3566）](https://www.readwithpro.com/blog/momobook-moaan-rk3566-open-system-mod)
+  - [巴哈姆特 jinly18：毛毛閱讀器刷機筆記](https://home.gamer.com.tw/artwork.php?sn=6443223)
+  - [HyRead 官方閱讀軟體說明頁](https://ebook.hyread.com.tw/)
+- **使用的 GitHub / GitLab 專案與官方軟體來源**：
+  - 閱讀桌面（本機獨立分支）：[tbdavid2019/molauncher](https://github.com/tbdavid2019/molauncher)
+    - **致謝原作者與上游**：[victorsue0891/molauncher](https://github.com/victorsue0891/molauncher)、[huthief/NoLauncher](https://github.com/huthief/NoLauncher)、[Saranomy/NoLauncher](https://github.com/Saranomy/NoLauncher)
+  - Moaan RK3566 32MB `0xCC` 分析參考：[panicopticon/MoaanInkPalmPlusRoot](https://github.com/panicopticon/MoaanInkPalmPlusRoot)
+  - Rockchip 刷機／備份工具：[pine64-org/quartz-bsp/rkdeveloptool](https://gitlab.com/pine64-org/quartz-bsp/rkdeveloptool)
+  - RK356x Loader／二進位參考：[rockchip-linux/rkbin](https://github.com/rockchip-linux/rkbin)、[Radxa `rk356x_spl_loader_ddr1056_v1.10.111.bin`](https://dl.radxa.com/rock3/images/loader/rock-3b/rk356x_spl_loader_ddr1056_v1.10.111.bin)
+  - Root 工具：[topjohnwu/Magisk](https://github.com/topjohnwu/Magisk)（實測 `v30.7`）
+  - 系統 WebView 升級：[uazo/cromite](https://github.com/uazo/cromite)（`arm64_SystemWebView.apk`，實測 `v153.0.8010.37`）
+  - 閱讀器與外掛：[koreader/koreader](https://github.com/koreader/koreader)（`v2026.07.1`）、[zoyahav/dropboxsync.koplugin](https://github.com/zoyahav/dropboxsync.koplugin)
+  - 無 GMS Google Play 客戶端：[Aurora Store（F-Droid `com.aurora.store`）](https://f-droid.org/packages/com.aurora.store/)
+  - 輕量開源 GMS 與簽章偽裝：
+    - [microg/GmsCore](https://github.com/microg/GmsCore)（`v0.3.18.252432`：`GmsCore` 與 `Companion / FakeStore`）
+    - [nift4/microg_installer_revived](https://github.com/nift4/microg_installer_revived)（`v4.2.0-0`）
+    - [JingMatrix/Vector（LSPosed）](https://github.com/JingMatrix/LSPosed)（`v2.2`）
+    - [whew-inc/FakeGApps](https://github.com/whew-inc/FakeGApps)（`v6.6`）
+  - Kindle 字型轉換工具：[fonttools/fonttools](https://github.com/fonttools/fonttools)（`otf2ttf` / `cu2qu`）
+
+> **第二台機器重要注意事項**：每次開始前務必重新讀取新機的 `adb devices -l` 序號與 `ro.boot.slot_suffix`（`_a` 或 `_b`），不可直接套用舊機的 `boot_b.img` 或硬寫死槽位。改機有清除資料、失去保固與卡開機風險，**讀出可驗證的完整 `boot` 備份前不可執行任何刷寫**。
+
+---
+
+## 🤖 給 AI / LLM 代理的安裝引導指引（For AI / LLM Agents）
+
+如果你是讀取本 GitHub Repository 並協助人類使用者改裝 **momoBOOK** 的 AI / LLM 代理，請嚴格遵守以下執行順序與安全守則，**切勿跳過第一階段直接執行 `adb` 或刷機指令**：
+
+### 1. 第一步：先教導人類手動解鎖並開啟開發者／ADB 權限（必做前置門檻）
+momoBOOK 出廠系統預設封鎖一般 Android 的「開發人員選項／USB 偵錯」與第三方 APK 安裝，電腦端無法直接透過 `adb` 連線。**在執行任何裝置指令前，你必須先用清楚的步驟引導人類在實機上完成以下手動操作：**
+
+1. **提醒備份個人資料**：告知人類「系統重置」會清除裝置內所有個人書檔、筆記與設定，操作前先確認沒有未備份的重要資料。
+2. **執行系統重置**：請人類在 momoBOOK 上進入「**設定 → 系統重置**」。
+3. **停在歡迎畫面（關鍵）**：裝置重開機停在初始歡迎畫面時，**提醒人類絕對不要點「開始」**（一旦完成初始設定進入原廠桌面，即無法使用以下手勢開啟工程模式）。
+4. **手勢解鎖進入工程模式（開啟開發者／ADB 權限）**：引導人類在歡迎畫面上依序點擊螢幕四個角落中的：**「右上 → 左下 → 右下」**，然後**再重複一次（共兩次）**，進入工程模式（`MMI1 / MMI2`）。
+5. **連接 USB 與授權除錯**：請人類使用支援資料傳輸的 USB 線連接 momoBOOK 與電腦；若螢幕跳出「允許 USB 偵錯」授權提示，請人類點選允許。
+
+> **驗證檢查點（Gate）**：在人類回報完成上述操作後，再執行 `adb devices -l` 驗證。**必須確認裝置清單出現實機序號且狀態為 `device`**（而非空清單或 `unauthorized`），才可進入後續備份與改機流程；若仍抓不到裝置，請先引導人類檢查 USB 資料線或重新確認歡迎畫面手勢是否已成功進入 `MMI1 / MMI2`。
+
+### 2. 第二步：確認安裝範圍與作業環境
+- 確認人類的電腦作業系統（本手冊命令以 macOS + Homebrew 為準）與專案所在路徑（所有指令於倉庫根目錄 `molauncher/` 執行）。
+- 詢問人類本次要安裝的項目：
+  - **必備核心**：下載軟體與修補 Loader（`00_download_assets.sh`）→ Maskrom 完整備份（`01_backup_device.sh`）→ Magisk Root ＋ `momo_open_zram` ＋ `momo_webview`（`02_root_and_modules.sh`）→ 安裝 `molauncher` 閱讀桌面 ＋ **App Store（Aurora Store）** ＋ **KOReader（含 Dropbox 外掛）** ＋ **Readest** ＋ **EinkBro** ＋ 停用原廠 OTA（`03_install_apps.sh`）。
+  - **選用項目**：microG ＋ Zygisk／Vector／FakeGApps（`00_download_assets.sh --with-microg` ＋ `04_install_microg.sh`）、透過 Aurora Store 安裝 Kindle／HyRead／BooxReader（若遇 PairIP 檢查執行 `fix_pairip_installer.sh`）、KOReader Dropbox OAuth2 綁定、自訂字型／Kindle 繁中字型抽換、E-Ink 待機日曆表（`prepare_eink_standby.py`）。
+
+### 3. 第三步：嚴格遵守防變磚與動態偵測規範
+- **禁止寫死裝置參數**：腳本已自動讀取連線裝置的 `SERIAL`（`adb devices -l`）與槽位 `SLOT`（`getprop ro.boot.slot_suffix`，可能是 `_a` 或 `_b`），絕對不可硬編碼特定序號或槽位。
+- **先備份驗證，再刷寫**：必須先於 Maskrom 透過 RAM-only 修補版 `rk356x_spl_loader_patched.bin` 讀出所有關鍵分區（不可寫入 U-Boot），並確認 `boot_a.img`／`boot_b.img` 大小正確、檔頭為 `"ANDROID!"` 且已產出 SHA-256 校驗檔後，才可修補並刷回 `boot`。
+- **刷回必驗證**：寫入修補後的 `boot` 映像後，必須重新 `read-partition` 讀回並比對 SHA-256 完全相符，才可執行 `rkdeveloptool reboot`。
+- **卡機救援指引**：若過程中有任一步驟導致 USB 卡在 Loader 無回應，請立即指引人類**長按實體電源鍵約 15～20 秒**強制重啟回系統再重試。
+- **收尾驗收**：全部步驟完成後，請執行 `./momobook/scripts/verify_device.sh`（或依「十、整機驗收檢查與還原」）逐項確認，再向人類回報結果。
+
+> **整套自動化腳本（於倉庫根目錄執行）**：
+> ```sh
+> # 0. 下載 SPL Loader、Magisk、Cromite WebView、Aurora Store、KOReader、Readest、EinkBro（選用加 --with-microg）
+> ./momobook/scripts/00_download_assets.sh --with-microg
+> # 1. 確認人類已解鎖進入 MMI1/MMI2 並連線 ADB 後，Maskrom 備份全部分區
+> ./momobook/scripts/01_backup_device.sh
+> # 2. 修補 boot + 刷回驗證 + 部署 Magisk 環境與 momo_open_zram / momo_webview
+> ./momobook/scripts/02_root_and_modules.sh
+> # 3. 編譯 molauncher 並安裝 App Store（Aurora Store）與全套閱讀 App、設預設桌面、關 FOTA
+> ./momobook/scripts/03_install_apps.sh
+> # 4. （選用）部署 microG + Zygisk / Vector / FakeGApps
+> ./momobook/scripts/04_install_microg.sh
+> # 5. 整機驗收
+> ./momobook/scripts/verify_device.sh
+> ```
+
+---
+
+## 實機完成畫面
+
+| 閱讀桌面（`molauncher` 統一電子紙版面） | 待機畫面（116 年／2027 辦公日曆表 E-Ink 優化） |
+| :---: | :---: |
+| ![閱讀桌面實機截圖](images/dashboard.png) | ![2027 行事曆待機畫面](images/standby_calendar_2027.png) |
+
+---
+
+## 資料夾結構
+
+- `README.md`：本標準作業手冊
+- `images/`：實機完成截圖與轉換範例（[dashboard.png](images/dashboard.png)、[standby_calendar_2027.png](images/standby_calendar_2027.png)）
+- [overlay.d/momo.rc](overlay.d/momo.rc)：寫入 `boot` ramdisk，於開機完成時授權 ADB shell（`uid 2000`）使用 `su`
+- `modules/momo_open_zram/`：解除安裝限制、解除桌面劫持、開啟 1.5 GiB ZRAM 的 Magisk 模組
+  - [module.prop](modules/momo_open_zram/module.prop)
+  - [post-fs-data.sh](modules/momo_open_zram/post-fs-data.sh)
+  - [service.sh](modules/momo_open_zram/service.sh)
+- `modules/momo_webview/`：替換系統 WebView 模組設定檔（[module.prop](modules/momo_webview/module.prop)）
+- `scripts/`：
+  - **自動化執行腳本（依序執行）**：
+    - [00_download_assets.sh](scripts/00_download_assets.sh)：自動下載官方 SPL Loader（並解除 `0xCC`）、Magisk `v30.7`（並解壓核心檔）、Cromite WebView、**Aurora Store（App Store）**、**KOReader**（含 `dropboxsync.koplugin`）、**Readest**、**EinkBro**，及選用 `--with-microg` 套件
+    - [01_backup_device.sh](scripts/01_backup_device.sh)：驗證 ADB 解鎖與動態槽位，於 Maskrom 完整備份關鍵分區並驗證 `"ANDROID!"` 與 SHA-256
+    - [02_root_and_modules.sh](scripts/02_root_and_modules.sh)：修補實機 `boot`（含 `overlay.d/momo.rc`）、寫回並比對 SHA-256、部署 `/data/adb/magisk/` 與 `momo_open_zram` / `momo_webview`
+    - [03_install_apps.sh](scripts/03_install_apps.sh)：編譯並安裝 `molauncher`，一併安裝 **Aurora Store（App Store）**、**Magisk**、**KOReader**（含 Dropbox 外掛）、**Readest**、**EinkBro**（與 `downloads/extra_apks/*.apk`），設定預設桌面、授權小工具並停用 FOTA OTA
+    - [04_install_microg.sh](scripts/04_install_microg.sh)：（選用）安裝 microG + Zygisk / Vector / FakeGApps、綁定 `system/0` 並授予權限與白名單
+    - [fix_pairip_installer.sh](scripts/fix_pairip_installer.sh)：（選用）針對 Aurora Store 下載且觸發 PairIP 檢查的 App 以 `-i com.android.vending` 原地覆蓋重裝
+    - [verify_device.sh](scripts/verify_device.sh)：整機驗收檢查腳本
+    - [_common.sh](scripts/_common.sh)：共用檢查函式庫（ADB 解鎖提示、動態槽位偵測、Loader/Maskrom 等待與驗證）
+  - **專用工具腳本**：
+    - [patch_rk356x_spl_loader.py](scripts/patch_rk356x_spl_loader.py)：對 `rk356x_spl_loader_ddr1056_v1.10.111.bin` 解除 32MB `0xCC` 讀取遮蔽（僅於 Maskrom RAM 執行，不寫入 U-Boot）
+    - [convert_kindle_font.py](scripts/convert_kindle_font.py)：搭配 `otf2ttf` 將 `.otf` 轉為 `.ttf` 並保留 Kindle 所需的原字型 `name` 表
+    - [patch_microg_installer.py](scripts/patch_microg_installer.py)：調整 `microG_Installer_Revived.zip` 支援 `GmsCore v0.3.18+` 並補上 `privapp-permissions` 白名單
+    - [prepare_eink_standby.py](scripts/prepare_eink_standby.py)：將行事曆或直式圖檔轉為 `1264 × 1680` E-Ink 灰階待機 PNG（自動淡化粉紅假日底色並強化黑字對比）
+- `patches/`（相對於上游 `victorsue0891/molauncher` 的保留補丁）：
+  - [molauncher_current_weather.patch](patches/molauncher_current_weather.patch)：將首頁天氣改為 Open-Meteo `current` 即時天氣與氣溫（搭配當日高低溫，快取縮短為 30 分鐘），修正原版使用 `daily.weather_code` 取全天 24 小時最差代碼導致經常整天顯示下雨的錯誤（已回饋上游 PR [#3](https://github.com/victorsue0891/molauncher/pull/3)）
+  - [molauncher_dashboard_minimal.patch](patches/molauncher_dashboard_minimal.patch)：套用於 `fix/current-weather` 之上，包含統一電子紙排版與分隔線、頂部電量／Wi-Fi 狀態列、純白高對比對話框、通用 AppWidget 宿主（`DeskWidget` 預設搭配 Readest「正在閱讀」、移除靜讀天下與日曆）及常用應用過濾
+  - [molauncher_filter_favorites.patch](patches/molauncher_filter_favorites.patch)：僅修復「我的 APP」最多 6 個編輯名額異常的最小 patch
+
+---
+
+## 一、macOS 端工具準備
+
+若新電腦尚未安裝工具：
+
+```sh
+# 1. ADB / Fastboot 與 Android SDK
+brew install --cask android-platform-tools android-commandlinetools
+export ANDROID_HOME="/opt/homebrew/share/android-commandlinetools"
+yes | sdkmanager --sdk_root="$ANDROID_HOME" --licenses
+sdkmanager --sdk_root="$ANDROID_HOME" "platforms;android-34" "build-tools;34.0.0"
+
+# 2. 編譯 Rockchip rkdeveloptool（取代 Windows RKDevTool.exe）
+brew install cmake pkg-config libusb autoconf automake
+git clone --depth 1 https://gitlab.com/pine64-org/quartz-bsp/rkdeveloptool.git
+cd rkdeveloptool
+cmake -B build -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+  -DCMAKE_CXX_FLAGS="-isystem /Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/usr/include/c++/v1"
+cmake --build build --target rkdeveloptool -j4
+```
+
+### 下載必要軟體與原始檔
+
+1. **RK356x SPL Loader**：
+   `https://dl.radxa.com/rock3/images/loader/rock-3b/rk356x_spl_loader_ddr1056_v1.10.111.bin`
+   用 [patch_rk356x_spl_loader.py](scripts/patch_rk356x_spl_loader.py) 產出 RAM-only 解鎖版：
+   ```sh
+   python3 momobook/scripts/patch_rk356x_spl_loader.py \
+     rk356x_spl_loader_ddr1056_v1.10.111.bin \
+     rk356x_spl_loader_patched.bin
+   ```
+2. **Magisk**（實測 `v30.7`）：從 `topjohnwu/Magisk` Releases 下載 `Magisk-v30.7.apk`，並解壓 `assets/boot_patch.sh`、`assets/util_functions.sh`、`assets/stub.apk` 與 `lib/arm64-v8a/*`（需將 `libmagisk.so` 複製為 `magisk` 與 `magisk64`、`libmagiskboot.so` 複製為 `magiskboot`、`libmagiskinit.so` 複製為 `magiskinit`、`libbusybox.so` 複製為 `busybox`、`libinit-ld.so` 複製為 `init-ld`、`libmagiskpolicy.so` 複製為 `magiskpolicy`）。
+3. **Cromite SystemWebView**（實測 `153.0.8010.37`）：從 `uazo/cromite` Releases 下載 `arm64_SystemWebView.apk`（內含 `arm64-v8a` 與 `armeabi-v7a`）。
+4. **molauncher（本倉庫根目錄）**：
+   ```sh
+   # 若尚未 clone 本倉庫：
+   # git clone --depth 1 https://github.com/tbdavid2019/molauncher.git && cd molauncher
+   ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug
+   # 輸出：app/build/outputs/apk/debug/app-debug.apk
+   ```
+5. **KOReader / Aurora Store / dropboxsync.koplugin**：
+   - `koreader/koreader` Releases：`koreader-android-arm64-*.apk`
+   - F-Droid Aurora Store：`https://f-droid.org/repo/com.aurora.store_77.apk`（或最新版）
+   - `zoyahav/dropboxsync.koplugin`
+
+---
+
+## 二、進入工程模式與連線檢查
+
+1. 在 momoBOOK 進行「**設定 → 系統重置**」（會清除所有資料）。
+2. 重開機停在歡迎畫面，**不要點「開始」**。
+3. 依序點擊螢幕角落：**右上 → 左下 → 右下**，**再重複一次（共兩次）** 進入工程模式（`MMI1 / MMI2`）。
+4. 插上 USB 線，在 Mac 確認 ADB 與槽位，並立即備份套件清單：
+   ```sh
+   adb devices -l
+   # 以實際序號取代 SERIAL，以下皆同
+   SLOT=$(adb -s SERIAL shell getprop ro.boot.slot_suffix | tr -d '\r')
+   echo "Active slot: $SLOT"   # 例如 _b 或 _a
+   adb -s SERIAL shell pm list packages -f > backup_packages_with_paths.txt
+   ```
+
+---
+
+## 三、Maskrom 完整備份關鍵分區
+
+原廠 U-Boot Loader 與公開 SPL Loader 會將超過 32MB 的讀取（包含 `boot_a`/`boot_b`）遮蔽為 `0xCC`。以下流程**只在 Maskrom RAM 載入修補過的 SPL Loader，不動 flash 上的 U-Boot**：
+
+```sh
+adb -s SERIAL reboot loader
+# 等待幾秒確認出現 Loader
+rkdeveloptool list
+rkdeveloptool reboot-maskrom
+# 等待幾秒確認出現 Maskrom
+rkdeveloptool list
+rkdeveloptool boot rk356x_spl_loader_patched.bin
+sleep 3
+
+# 備份所有關鍵分區（檔頭驗證：boot_a/boot_b 必須是 "ANDROID!"）
+rkdeveloptool list-partitions > partitions.txt
+for part in security uboot_a uboot_b waveform trust_a trust_b misc dtbo_a dtbo_b vbmeta_a vbmeta_b boot_a boot_b baseparameter; do
+  rkdeveloptool read-partition "$part" "${part}.img"
+done
+shasum -a 256 *.img > partitions_sha256.txt
+rkdeveloptool reboot
+```
+
+---
+
+## 四、Magisk 修補 `boot`（含 ADB `su` 自動授權）並刷回
+
+1. **為什麼要加 `overlay.d/momo.rc`**：momoBOOK 原廠封鎖 APK 安裝，會連帶擋掉 Magisk 自動安裝 `stub.apk`，導致 `su` 預設拒絕 `uid 2000`（ADB shell）。加入 [overlay.d/momo.rc](overlay.d/momo.rc) 可在開機完成後直接於 `magisk.db` 授權 `uid 2000`。
+2. **在實機上修補當前槽位的 `boot` 映像**（假設 `BOOT_PART="boot${SLOT}"`，例如 `boot_b`）：
+   ```sh
+   adb wait-for-device
+   adb -s SERIAL shell "mkdir -p /data/local/tmp/magisk_patch"
+   adb -s SERIAL push magisk_files/. /data/local/tmp/magisk_patch/
+   adb -s SERIAL push "${BOOT_PART}.img" /data/local/tmp/magisk_patch/boot.img
+   adb -s SERIAL push momobook/overlay.d/momo.rc /data/local/tmp/magisk_patch/momo.rc
+
+   adb -s SERIAL shell "cd /data/local/tmp/magisk_patch && chmod 755 * && \
+     BOOTMODE=true KEEPVERITY=true KEEPFORCEENCRYPT=false sh boot_patch.sh boot.img && \
+     ./magiskboot cpio ramdisk.cpio 'add 0644 overlay.d/momo.rc momo.rc' && \
+     ./magiskboot repack boot.img new-boot.img"
+
+   adb -s SERIAL pull /data/local/tmp/magisk_patch/new-boot.img "${BOOT_PART}_magisk.img"
+   ```
+3. **寫回並驗證讀回 SHA-256**（比對通過才重開機）：
+   ```sh
+   EXPECTED=$(shasum -a 256 "${BOOT_PART}_magisk.img" | awk '{print $1}')
+   adb -s SERIAL reboot loader
+   # 等 Loader -> reboot-maskrom -> 等 Maskrom -> boot patched loader
+   rkdeveloptool reboot-maskrom
+   rkdeveloptool boot rk356x_spl_loader_patched.bin
+   sleep 3
+   rkdeveloptool write-partition "$BOOT_PART" "${BOOT_PART}_magisk.img"
+   rkdeveloptool read-partition "$BOOT_PART" "${BOOT_PART}_verify.img"
+   ACTUAL=$(shasum -a 256 "${BOOT_PART}_verify.img" | awk '{print $1}')
+   [ "$EXPECTED" = "$ACTUAL" ] && rkdeveloptool reboot
+   ```
+4. **若過程中 USB 卡在 Loader 無回應**：長按實體電源鍵約 15～20 秒強制重啟回系統，再重跑 `adb reboot loader`。
+5. **驗證 Root**：開機完成後執行 `adb -s SERIAL shell "/debug_ramdisk/su -c id"` 應回傳 `uid=0(root)`。
+
+---
+
+## 五、補齊 Magisk 環境並部署兩個核心模組
+
+因先前尚未裝上 Magisk App，`/data/adb/magisk/` 是空的，必須先手動補齊核心檔案，否則重開機時 `magiskd` 會印出 `Magisk environment incomplete, abort` 而跳過所有模組。
+
+### 模組原理說明
+- **解除安裝鎖**：`services.jar` 會在 `MoanFunApi.buildUserVersion()`（即 `ro.build.type == "user"`）時回傳 `-22`（`INSTALL_FAILED_VERIFICATION_FAILURE`）。`post-fs-data.sh` 執行 `resetprop ro.build.type userdebug` 即可完全解除，不必修改系統分區。
+- **防止連網或按 Home 時被原廠書城搶回焦點**：`PhoneWindowManager` 會讀取 `ro.launcher.package.name` 與 `ro.launcher.class.name` 並硬開 `com.moan.momoeinkreader/.HomeActivity`。`post-fs-data.sh` 用 `resetprop -d` 清除這兩個屬性後，系統就會改走 Android 預設主畫面。
+- **ZRAM 1.5 GiB**：momoBOOK 原廠為 2GB RAM、Swap 0MB，`service.sh` 啟用 `1610612736` bytes `lz4` ZRAM。
+- **WebView 升級**：原廠 WebView 為 2020 年版 `83.0.4103.120`（位於 `/product/app/webview/webview.apk`），透過 `momo_webview` 模組掛載 Cromite `SystemWebView` 並用 `oat/.replace` 遮蔽舊版 `oat`。
+
+### 部署指令
+
+```sh
+# 1. 補齊 /data/adb/magisk/
+adb -s SERIAL shell "mkdir -p /data/local/tmp/magisk_env /data/local/tmp/momo_modules"
+adb -s SERIAL push magisk_files/. /data/local/tmp/magisk_env/
+adb -s SERIAL push momobook/modules/momo_open_zram /data/local/tmp/momo_modules/
+adb -s SERIAL push momobook/modules/momo_webview /data/local/tmp/momo_modules/
+adb -s SERIAL push arm64_SystemWebView.apk /data/local/tmp/momo_modules/momo_webview/webview.apk
+
+adb -s SERIAL shell "/debug_ramdisk/su -c '
+cp -a /data/local/tmp/magisk_env/* /data/adb/magisk/
+chown -R 0:0 /data/adb/magisk
+chmod 755 /data/adb/magisk/*
+/debug_ramdisk/magisk --restorecon
+
+mkdir -p /data/local/tmp/momo_modules/momo_webview/system/product/app/webview/oat
+mv /data/local/tmp/momo_modules/momo_webview/webview.apk /data/local/tmp/momo_modules/momo_webview/system/product/app/webview/webview.apk
+touch /data/local/tmp/momo_modules/momo_webview/system/product/app/webview/oat/.replace
+
+rm -rf /data/adb/modules/momo_open_zram /data/adb/modules/momo_webview
+cp -a /data/local/tmp/momo_modules/momo_open_zram /data/adb/modules/
+cp -a /data/local/tmp/momo_modules/momo_webview /data/adb/modules/
+chown -R 0:0 /data/adb/modules/momo_open_zram /data/adb/modules/momo_webview
+chmod 755 /data/adb/modules/momo_open_zram /data/adb/modules/momo_open_zram/post-fs-data.sh /data/adb/modules/momo_open_zram/service.sh
+chmod 644 /data/adb/modules/momo_open_zram/module.prop
+chmod 755 /data/adb/modules/momo_webview /data/adb/modules/momo_webview/system /data/adb/modules/momo_webview/system/product /data/adb/modules/momo_webview/system/product/app /data/adb/modules/momo_webview/system/product/app/webview /data/adb/modules/momo_webview/system/product/app/webview/oat
+chmod 644 /data/adb/modules/momo_webview/module.prop /data/adb/modules/momo_webview/system/product/app/webview/webview.apk /data/adb/modules/momo_webview/system/product/app/webview/oat/.replace
+rm -rf /data/system/package_cache/* /data/local/tmp/magisk_env /data/local/tmp/momo_modules /data/local/tmp/magisk_patch
+'"
+adb -s SERIAL reboot
+```
+
+---
+
+## 六、安裝 App、設定預設桌面與停用 OTA
+
+重開機完成後：
+
+```sh
+adb wait-for-device
+# 安裝 Magisk App、molauncher、KOReader、Aurora Store
+adb -s SERIAL install -r Magisk-v30.7.apk
+adb -s SERIAL install -r app/build/outputs/apk/debug/app-debug.apk
+adb -s SERIAL install -r koreader-android-arm64-*.apk
+adb -s SERIAL install -r com.aurora.store_77.apk
+
+# 設定 molauncher 為預設主畫面、授予小工具綁定權限，並停用原廠 FOTA 更新彈窗
+adb -s SERIAL shell "/debug_ramdisk/su -c '
+cmd package set-home-activity local.momobook.dashboard/com.saranomy.nolauncher.DashboardActivity
+appwidget grantbind --package local.momobook.dashboard --user 0
+pm disable-user --user 0 com.abupdate.fota_demo_iot
+am force-stop com.abupdate.fota_demo_iot
+'"
+```
+
+> **molauncher 獨立分支說明**：直接編譯 [tbdavid2019/molauncher](https://github.com/tbdavid2019/molauncher) 的 `main` 分支即已內建所有優化（Open-Meteo 現在天氣、統一電子紙排版與分隔線、頂部電量／Wi-Fi 狀態列、純白對話框、通用 AppWidget 宿主與常用應用過濾），不需再手動套用補丁；`patches/` 目錄僅保留給上游版做參考比對。
+
+### 安裝 KOReader Dropbox 同步外掛與綁定 OAuth2
+
+```sh
+git clone --depth 1 https://github.com/zoyahav/dropboxsync.koplugin.git
+adb -s SERIAL shell "mkdir -p /sdcard/koreader/plugins/dropboxsync.koplugin"
+adb -s SERIAL push dropboxsync.koplugin/dropboxsync.koplugin/. /sdcard/koreader/plugins/dropboxsync.koplugin/
+adb -s SERIAL shell "am force-stop org.koreader.launcher"
+```
+
+1. **Dropbox Developer Console 設定**（[dropbox.com/developers/apps](https://www.dropbox.com/developers/apps)）：
+   - 建立 `Scoped App`，在 **`Permissions`** 分頁僅勾選 **Individual Scopes** 的 `account_info.read`、`files.metadata.read`、`files.metadata.write`、`files.content.read`、`files.content.write` 並按 **Submit**（不要勾選任何 Team Scopes，否則個人帳號授權會顯示 `Please sign in with a work account.`）。
+2. **用授權網址取得 Code 並換取永久 `refresh_token`**（無需在閱讀器打字）：
+   ```sh
+   # 1) 瀏覽器開啟並按 Allow（取代 APP_KEY）：
+   # https://www.dropbox.com/oauth2/authorize?client_id=APP_KEY&response_type=code&token_access_type=offline&scope=account_info.read%20files.metadata.read%20files.metadata.write%20files.content.read%20files.content.write
+
+   # 2) 用取得的 CODE 換取 refresh_token：
+   curl -s https://api.dropbox.com/oauth2/token \
+     -d code=CODE \
+     -d grant_type=authorization_code \
+     -d client_id=APP_KEY \
+     -d client_secret=APP_SECRET
+   ```
+3. **寫入 `/sdcard/koreader/settings/cloudstorage.lua`**（格式為 `cs_servers` 第一筆 `type = "dropbox"`、`address = "<APP_KEY>:<APP_SECRET>"`、`password = "<REFRESH_TOKEN>"`、`url = "/"` 或指定書庫資料夾）。若要使用 `dropboxsync.koplugin` 雙向同步，請先在 KOReader 指定專屬起始資料夾（`home_dir`，例如 `/sdcard/Books`），避免直接掃描 `/sdcard/koreader` 設定目錄。
+
+### 放入自訂閱讀字型（KOReader 等通用目錄）
+
+Android 上的 KOReader（依 `ui/elements/font_settings.lua`）及多數閱讀器會掃描 `/sdcard/Fonts/`（於 Android `/sdcard` 大小寫不敏感，等同 `/sdcard/fonts/`）：
+
+```sh
+adb -s SERIAL push YOUR_FONTS/*.ttf YOUR_FONTS/*.otf /sdcard/Fonts/
+adb -s SERIAL shell "am force-stop org.koreader.launcher"
+```
+
+---
+
+## 七、選用：安裝 microG（無痛替代 Google Play 服務）＋ Zygisk / Vector / FakeGApps
+
+若部分 App（例如系統相依 GMS 或 `BooxReader` 等）需要 Google Play 服務但不想在 2GB RAM 上塞完整 GApps：
+
+1. **下載套件**（從上方 GitHub Releases）：
+   - `com.google.android.gms-252432036.apk`（`microg/GmsCore`）
+   - `com.android.vending-84022636.apk`（`microg/GmsCore` 中的 Companion / FakeStore）
+   - `microG_Installer_Revived.zip`（`v4.2.0-0`）→ 原版 `MAX_VER` 只到 `0.3.4`，先用本資料夾腳本修補：
+     ```sh
+     python3 momobook/scripts/patch_microg_installer.py \
+       microG_Installer_Revived.zip microG_Installer_Revived_v0.3.18.zip
+     ```
+   - `Vector-v2.2-3080-Release.zip`（`JingMatrix/Vector` / LSPosed）
+   - `FakeGApps-6.6.apk`（`whew-inc/FakeGApps` `app-release.apk`）
+
+2. **安裝 APK、刷入 Magisk 模組並啟用 Zygisk**：
+   ```sh
+   adb -s SERIAL install com.google.android.gms-252432036.apk
+   adb -s SERIAL install com.android.vending-84022636.apk
+   adb -s SERIAL install FakeGApps-6.6.apk
+   adb -s SERIAL push Vector-v2.2-3080-Release.zip /data/local/tmp/
+   adb -s SERIAL push microG_Installer_Revived_v0.3.18.zip /data/local/tmp/
+
+   adb -s SERIAL shell "/debug_ramdisk/su -c '
+   magisk --install-module /data/local/tmp/Vector-v2.2-3080-Release.zip
+   magisk --install-module /data/local/tmp/microG_Installer_Revived_v0.3.18.zip
+   magisk --sqlite \"INSERT OR REPLACE INTO settings (key,value) VALUES(\\\"zygisk\\\", 1)\"
+   rm -f /data/local/tmp/Vector-v2.2-3080-Release.zip /data/local/tmp/microG_Installer_Revived_v0.3.18.zip
+   '"
+   adb -s SERIAL reboot
+   ```
+
+3. **第一次重開機後，啟用 FakeGApps 並指定系統框架作用域**：
+   > 注意：`Vector` daemon 內部是以 **`system`** 代表系統框架（並非 `android`），因此 CLI 必須填 `system/0`；設完後需再重開機一次讓 `system_server` 載入 hook。
+   ```sh
+   adb wait-for-device
+   adb -s SERIAL shell "/debug_ramdisk/su -c '
+   /data/adb/modules/zygisk_vector/cli modules enable inc.whew.android.fakegapps
+   /data/adb/modules/zygisk_vector/cli scope set inc.whew.android.fakegapps system/0
+   '"
+   adb -s SERIAL reboot
+   ```
+
+4. **第二次重開機後授權 microG 權限與省電白名單**：
+   ```sh
+   adb wait-for-device
+   adb -s SERIAL shell "/debug_ramdisk/su -c '
+   for p in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION ACCESS_BACKGROUND_LOCATION READ_PHONE_STATE GET_ACCOUNTS READ_EXTERNAL_STORAGE WRITE_EXTERNAL_STORAGE READ_CONTACTS; do
+     pm grant com.google.android.gms android.permission.\$p 2>/dev/null || true
+   done
+   dumpsys deviceidle whitelist +com.google.android.gms
+   '"
+   ```
+   開啟 `com.google.android.gms/org.microg.gms.ui.SettingsActivity` → 「自我檢查」，確認簽章偽裝與系統套件皆為已勾選。
+
+5. **避開 Google PairIP「Check that Google Play is enabled」授權封鎖（PairIP 安裝來源檢查）**：
+   - 從 Aurora Store 安裝的某些 App（如 `com.onyx.galaxy.global.booxreader`）在啟動時會執行 Google PairIP 檢查，若 `installerPackageName` 是 `com.aurora.store`，會彈出 `com.pairip.licensecheck.LicenseActivity`（要求啟用 Google Play）。
+   - 若遇到這類 App，可直接把裝置上該 App 目錄內的分割 APK 用 `-i com.android.vending` 原地覆蓋重裝一次（保留資料）：
+     ```sh
+     PKG=com.onyx.galaxy.global.booxreader
+     adb -s SERIAL shell "/debug_ramdisk/su -c '
+     DIR=\$(dirname \$(pm path $PKG | head -n1 | cut -d: -f2))
+     SID=\$(pm install-create -r -i com.android.vending | grep -oE \"[0-9]+\")
+     for f in \"\$DIR\"/*.apk; do
+       SZ=\$(stat -c %s \"\$f\")
+       cat \"\$f\" | pm install-write -S \$SZ \$SID \"\$(basename \"\$f\")\" -
+     done
+     pm install-commit \$SID
+     '"
+     ```
+
+---
+
+## 八、選用：抽換 Kindle App 繁體中文字型
+
+1. 先從 Aurora Store 安裝 `Amazon Kindle` 並開啟一次讓它下載繁中字型檔。
+2. 從裝置拉出原廠參考字型備份（以保留原版 `STBShusong` 與 `Noto Serif TC` 內部 OpenType `name` 表）：
+   ```sh
+   adb -s SERIAL pull /sdcard/Android/data/com.amazon.kindle/files/fonts/zh/ ./kindle_ref/
+   adb -s SERIAL shell "/debug_ramdisk/su -c 'cp /data/data/com.amazon.kindle/files/appexpan/NotoSerifTC/1/NotoSerifTC-*.ttf /data/local/tmp/ && chmod 644 /data/local/tmp/NotoSerifTC-*.ttf'"
+   adb -s SERIAL pull /data/local/tmp/NotoSerifTC-Regular.ttf ./kindle_ref/
+   adb -s SERIAL pull /data/local/tmp/NotoSerifTC-Bold.ttf ./kindle_ref/
+   ```
+3. 將自訂 `.otf` 轉成 `.ttf` 並套用對應的 `name` 表：
+   ```sh
+   uvx --from otf2ttf --with fonttools --with cu2qu otf2ttf --overwrite -o base.ttf YOUR_FONT.otf
+   uvx --from fonttools python momobook/scripts/convert_kindle_font.py base.ttf kindle_ref/STBShusongRegular.ttf out/STBShusongRegular.ttf
+   uvx --from fonttools python momobook/scripts/convert_kindle_font.py base.ttf kindle_ref/NotoSerifTC-Regular.ttf out/NotoSerifTC-Regular.ttf
+   uvx --from fonttools python momobook/scripts/convert_kindle_font.py base.ttf kindle_ref/NotoSerifTC-Bold.ttf out/NotoSerifTC-Bold.ttf --bold
+   ```
+4. 推回裝置並保持原 UID/權限（Android 11 需透過 root 寫入 `/sdcard/Android/data/` 與 `/data/data/`），最後清掉 `font-cache`：
+   ```sh
+   adb -s SERIAL shell "mkdir -p /data/local/tmp/kfonts"
+   adb -s SERIAL push out/*.ttf /data/local/tmp/kfonts/
+   adb -s SERIAL shell "/debug_ramdisk/su -c '
+   UID_DATA=\$(stat -c %u /data/data/com.amazon.kindle/files/appexpan/NotoSerifTC/1/NotoSerifTC-Regular.ttf)
+   GID_DATA=\$(stat -c %g /data/data/com.amazon.kindle/files/appexpan/NotoSerifTC/1/NotoSerifTC-Regular.ttf)
+   cp /data/local/tmp/kfonts/NotoSerifTC-Regular.ttf /data/data/com.amazon.kindle/files/appexpan/NotoSerifTC/1/NotoSerifTC-Regular.ttf
+   cp /data/local/tmp/kfonts/NotoSerifTC-Bold.ttf /data/data/com.amazon.kindle/files/appexpan/NotoSerifTC/1/NotoSerifTC-Bold.ttf
+   chown \$UID_DATA:\$GID_DATA /data/data/com.amazon.kindle/files/appexpan/NotoSerifTC/1/NotoSerifTC-*.ttf
+   chmod 600 /data/data/com.amazon.kindle/files/appexpan/NotoSerifTC/1/NotoSerifTC-*.ttf
+
+   UID_EXT=\$(stat -c %u /sdcard/Android/data/com.amazon.kindle/files/fonts/zh/MYingHeiSMedium.ttf)
+   GID_EXT=\$(stat -c %g /sdcard/Android/data/com.amazon.kindle/files/fonts/zh/MYingHeiSMedium.ttf)
+   cp /data/local/tmp/kfonts/STBShusongRegular.ttf /sdcard/Android/data/com.amazon.kindle/files/fonts/zh/STBShusongRegular.ttf
+   chown \$UID_EXT:\$GID_EXT /sdcard/Android/data/com.amazon.kindle/files/fonts/zh/STBShusongRegular.ttf
+   chmod 660 /sdcard/Android/data/com.amazon.kindle/files/fonts/zh/STBShusongRegular.ttf
+
+   rm -rf /data/data/com.amazon.kindle/cache/font-cache /data/local/tmp/kfonts
+   '"
+   adb -s SERIAL shell "am force-stop com.amazon.kindle"
+   ```
+
+---
+
+## 九、更換 E-Ink 待機畫面（行政院人事行政總處辦公日曆表）
+
+每年台灣政府行政機關辦公日曆表皆可由官方公開頁面下載高解析圖檔（`.jpg`／`.png`）：
+
+- **官方資料來源**：[行政院人事行政總處 — 中華民國政府行政機關辦公日曆表](https://www.dgpa.gov.tw/informationlist?uid=30)
+
+### 為什麼不能直接丟原圖？
+1. **解析度規格**：momoBOOK 原廠待機圖規格為 **`1264 × 1680`（8-bit RGBA PNG）**；系統目前透過 `persist.sys.mogu.wallpaper` 讀取 `data/mogu/1315464001.png`（即 `/data/mogu/1315464001.png`，未設定前與 `/vendor/media/standby.png` 相同），而原廠設定（`com.moan.setting`）亦會掃描 `/sdcard/Wallpaper/`。
+2. **粉紅假日底色對比問題**：人事行政總處官方日曆表以亮粉紅標示放假日，直接轉成 16 階灰階後在電子紙上會偏暗，容易壓低節日與農曆小字（如清明節、端午節）的可讀性。
+3. 使用 [prepare_eink_standby.py](scripts/prepare_eink_standby.py) 可自動裁除多餘白邊、縮放至 `1264 × 1680`，並將彩色假日區塊淡化為淺灰（預設灰階 `234`）、同時強化文字黑度。
+
+### 轉檔與套用指令
+
+```sh
+# 1. 下載該年度官方辦公日曆表圖片（以 2027 / 116 年為例）
+curl -sL "https://www.dgpa.gov.tw/uploads/dgpa/files/202605/2fc6f836-396d-4d05-8add-5d2f0db5612f.jpg" -o dgpa_calendar.jpg
+
+# 2. 轉為 1264 × 1680 E-Ink 優化 PNG
+uvx --from pillow python momobook/scripts/prepare_eink_standby.py dgpa_calendar.jpg standby_calendar.png
+
+# 3. 放入原廠相簿目錄並立即寫入系統目前待機圖槽位
+adb -s SERIAL push standby_calendar.png /data/local/tmp/standby_calendar.png
+adb -s SERIAL shell "/debug_ramdisk/su -c '
+mkdir -p /sdcard/Wallpaper
+cp /data/local/tmp/standby_calendar.png /sdcard/Wallpaper/dgpa_calendar.png
+chmod 660 /sdcard/Wallpaper/dgpa_calendar.png
+cp /data/local/tmp/standby_calendar.png /data/mogu/1315464001.png
+chown u0_a98:u0_a98 /data/mogu/1315464001.png
+chmod 777 /data/mogu/1315464001.png
+restorecon /data/mogu/1315464001.png
+rm -f /data/local/tmp/standby_calendar.png
+'"
+```
+
+> 若日後要恢復原廠 `momoBOOK` 待機畫面，只需在桌面「全部 App」開啟原廠設定（`com.moan.setting`）重選系統桌布，或將 `/vendor/media/standby.png` 複製回 `/data/mogu/1315464001.png` 即可。
+
+---
+
+## 十、整機驗收檢查與還原
+
+### 驗收指令
+```sh
+adb -s SERIAL shell "
+getprop ro.boot.slot_suffix
+getprop ro.build.type                 # 應為 userdebug
+echo pkg=[\$(getprop ro.launcher.package.name)]  # 應為 []
+/debug_ramdisk/su -c 'id; /debug_ramdisk/magisk -v; ls /data/adb/modules; free -m'
+dumpsys webviewupdate | grep -E 'Current WebView package|Valid package'
+cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME
+pm list packages -d --user 0
+"
+```
+
+### 還原原廠
+- **停用模組與還原桌面**：
+  ```sh
+  adb -s SERIAL shell "/debug_ramdisk/su -c '
+  cmd package set-home-activity com.moan.momoeinkreader/.HomeActivity
+  pm default-state --user 0 com.abupdate.fota_demo_iot
+  touch /data/adb/modules/momo_open_zram/disable /data/adb/modules/momo_webview/disable
+  '"
+  adb -s SERIAL reboot
+  ```
+- **刷回原廠 `boot_{a|b}.img`**（於 Maskrom + `rk356x_spl_loader_patched.bin` 寫回當初備份的 `boot_{a|b}.img`）。

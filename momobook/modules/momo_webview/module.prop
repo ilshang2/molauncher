@@ -1,0 +1,6 @@
+id=momo_webview
+name=momoBOOK Cromite SystemWebView
+version=153.0.8010.37
+versionCode=801003701
+author=antigravity
+description=Replaces outdated Android 11 stock WebView (v83) with Cromite SystemWebView

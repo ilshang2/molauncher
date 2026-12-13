@@ -1,0 +1,2 @@
+on property:sys.boot_completed=1
+    exec u:r:magisk:s0 0 0 -- /debug_ramdisk/magisk --sqlite "INSERT OR REPLACE INTO policies (uid,policy,until,logging,notification) VALUES(2000,2,0,1,0);"

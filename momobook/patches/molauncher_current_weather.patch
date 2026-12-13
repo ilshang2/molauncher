@@ -1,0 +1,147 @@
+diff --git a/app/src/main/java/com/saranomy/nolauncher/Weather.kt b/app/src/main/java/com/saranomy/nolauncher/Weather.kt
+index 938f50b..ad4e4a9 100644
+--- a/app/src/main/java/com/saranomy/nolauncher/Weather.kt
++++ b/app/src/main/java/com/saranomy/nolauncher/Weather.kt
+@@ -22,13 +22,21 @@ data class WeatherCity(val name: String, val latitude: Double, val longitude: Do
+     }
+ }
+ 
+-data class WeatherForecast(val cityKey: String, val date: LocalDate, val low: Double, val high: Double, val code: Int, val fetchedAt: Long)
++data class WeatherForecast(
++    val cityKey: String,
++    val date: LocalDate,
++    val temp: Double,
++    val low: Double,
++    val high: Double,
++    val code: Int,
++    val fetchedAt: Long
++)
+ enum class WeatherKind(val label: String) {
+     SUN("晴"), PARTLY_CLOUDY("晴時多雲"), CLOUD("陰"), FOG("霧"), DRIZZLE("毛毛雨"),
+     RAIN("雨"), FREEZING_RAIN("凍雨"), SNOW("雪"), THUNDER("雷雨"), UNKNOWN("未知")
+ }
+ object WeatherRules {
+-    const val CACHE_MS = 60 * 60 * 1000L
++    const val CACHE_MS = 30 * 60 * 1000L
+     fun kind(code: Int): WeatherKind = when (code) {
+         0, 1 -> WeatherKind.SUN
+         2 -> WeatherKind.PARTLY_CLOUDY
+@@ -42,7 +50,8 @@ object WeatherRules {
+         else -> WeatherKind.UNKNOWN
+     }
+     fun usable(data: WeatherForecast?, city: WeatherCity, now: Long): Boolean = data != null &&
+-        data.cityKey == city.key && data.date == city.today(now) && data.low.isFinite() && data.high.isFinite() && data.low <= data.high
++        data.cityKey == city.key && data.date == city.today(now) &&
++        data.temp.isFinite() && data.low.isFinite() && data.high.isFinite() && data.low <= data.high
+     fun shouldFetch(data: WeatherForecast?, city: WeatherCity, now: Long, lastAttempt: Long, force: Boolean): Boolean {
+         val sinceAttempt = now - lastAttempt
+         if (lastAttempt != 0L && sinceAttempt >= 0 && sinceAttempt < if (force) 10_000 else 15 * 60_000) return false
+@@ -56,12 +65,26 @@ class WeatherRepository(context: Context) {
+     fun saveCity(city: WeatherCity) { prefs.edit().putString("city", encodeCity(city).toString()).apply() }
+     fun cached(city: WeatherCity): WeatherForecast? = runCatching {
+         val j = JSONObject(prefs.getString("forecast:${city.key}", "")!!)
+-        WeatherForecast(city.key, LocalDate.parse(j.getString("date")), j.getDouble("low"), j.getDouble("high"), j.getInt("code"), j.getLong("fetchedAt"))
++        WeatherForecast(
++            city.key,
++            LocalDate.parse(j.getString("date")),
++            j.getDouble("temp"),
++            j.getDouble("low"),
++            j.getDouble("high"),
++            j.getInt("code"),
++            j.getLong("fetchedAt")
++        )
+     }.getOrNull()
+ 
+     fun forecast(city: WeatherCity): WeatherForecast {
++        // Query Open-Meteo `current` weather rather than `daily.weather_code`,
++        // because Open-Meteo's daily weather_code reports max(hourly) across 24h
++        // and turns the entire day rainy if any single nocturnal hour has drizzle.
+         val json = get("https://api.open-meteo.com/v1/forecast?latitude=${city.latitude}&longitude=${city.longitude}" +
+-            "&daily=temperature_2m_min,temperature_2m_max,weather_code&temperature_unit=celsius&timezone=${encode(city.zone)}&forecast_days=2")
++            "&current=temperature_2m,weather_code&daily=temperature_2m_min,temperature_2m_max&temperature_unit=celsius&timezone=${encode(city.zone)}&forecast_days=2")
++        val current = json.getJSONObject("current")
++        val temp = current.getDouble("temperature_2m")
++        val code = current.getInt("weather_code")
+         val daily = json.getJSONObject("daily")
+         val dates = daily.getJSONArray("time")
+         val now = System.currentTimeMillis()
+@@ -70,10 +93,10 @@ class WeatherRepository(context: Context) {
+             ?: throw IOException("Missing forecast for selected city's current day")
+         val low = daily.getJSONArray("temperature_2m_min").getDouble(index)
+         val high = daily.getJSONArray("temperature_2m_max").getDouble(index)
+-        val data = WeatherForecast(city.key, today, low, high, daily.getJSONArray("weather_code").getInt(index), now)
+-        if (!WeatherRules.usable(data, city, now)) throw IOException("Invalid daily temperatures")
+-        prefs.edit().putString("forecast:${city.key}", JSONObject().put("date", today.toString()).put("low", low)
+-            .put("high", high).put("code", data.code).put("fetchedAt", now).toString()).apply()
++        val data = WeatherForecast(city.key, today, temp, low, high, code, now)
++        if (!WeatherRules.usable(data, city, now)) throw IOException("Invalid weather data")
++        prefs.edit().putString("forecast:${city.key}", JSONObject().put("date", today.toString()).put("temp", temp)
++            .put("low", low).put("high", high).put("code", data.code).put("fetchedAt", now).toString()).apply()
+         return data
+     }
+ 
+diff --git a/app/src/main/java/com/saranomy/nolauncher/WeatherPanel.kt b/app/src/main/java/com/saranomy/nolauncher/WeatherPanel.kt
+index fe98c81..f119986 100644
+--- a/app/src/main/java/com/saranomy/nolauncher/WeatherPanel.kt
++++ b/app/src/main/java/com/saranomy/nolauncher/WeatherPanel.kt
+@@ -72,21 +72,22 @@ fun WeatherPanel(now: ZonedDateTime, refreshToken: Int, modifier: Modifier = Mod
+             val kind = WeatherRules.kind(today.code)
+             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                 WeatherIcon(kind, Modifier.size(32.dp))
+-                Text("${today.low.roundToInt()}–${today.high.roundToInt()}°C", fontSize = 25.sp, fontWeight = FontWeight.Medium)
+-                Text(kind.label, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
++                Text("${today.temp.roundToInt()}°C", fontSize = 25.sp, fontWeight = FontWeight.Medium)
++                Text(kind.label, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+             }
+         } else Text(if (loading) "讀取天氣…" else "天氣暫無資料", fontSize = 19.sp, modifier = Modifier.padding(vertical = 3.dp))
+         val stale = today != null && (failed || time - today.fetchedAt >= WeatherRules.CACHE_MS)
+         val updated = today?.let { Instant.ofEpochMilli(it.fetchedAt).atZone(now.zone).format(DateTimeFormatter.ofPattern("HH:mm")) }
++        val range = today?.let { "${it.low.roundToInt()}–${it.high.roundToInt()}°" }
+         val label = when {
+-            today != null && stale -> "快取 $updated"
+-            today != null -> "今日預報 $updated"
++            today != null && stale -> "$range · 快取 $updated"
++            today != null -> "$range · 現在天氣 $updated"
+             failed -> "更新失敗，稍後重試"
+-            else -> "今日預報"
++            else -> "現在天氣"
+         }
+         Row(verticalAlignment = Alignment.CenterVertically) {
+-            Text("$label · ", fontSize = 10.sp, color = Color.DarkGray)
+-            Text("Open-Meteo", fontSize = 10.sp, color = Color.DarkGray,
++            Text("$label · ", fontSize = 10.sp, color = Color.DarkGray, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
++            Text("Open-Meteo", fontSize = 10.sp, color = Color.DarkGray, maxLines = 1,
+                 modifier = Modifier.clickable { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://open-meteo.com/"))) } })
+         }
+     }
+@@ -131,7 +132,7 @@ private fun WeatherCityPicker(repository: WeatherRepository, selected: WeatherCi
+                     Text(city.region, fontSize = 12.sp, color = Color.DarkGray)
+                 }
+             }
+-            Text("顯示所選城市當地日期的預報。資料：Open-Meteo；城市：GeoNames。", fontSize = 12.sp, color = Color.DarkGray)
++            Text("顯示所選城市的目前天氣與當日高低溫。資料：Open-Meteo；城市：GeoNames。", fontSize = 12.sp, color = Color.DarkGray)
+         }
+     }, confirmButton = { TextButton(onClick = onDismiss) { Text("關閉", color = Color.Black) } })
+ }
+diff --git a/app/src/test/java/com/saranomy/nolauncher/WeatherRulesTest.kt b/app/src/test/java/com/saranomy/nolauncher/WeatherRulesTest.kt
+index bd08a21..1918364 100644
+--- a/app/src/test/java/com/saranomy/nolauncher/WeatherRulesTest.kt
++++ b/app/src/test/java/com/saranomy/nolauncher/WeatherRulesTest.kt
+@@ -8,7 +8,7 @@ import java.time.Instant
+ class WeatherRulesTest {
+     private val city = WeatherCity.TAIPEI
+     private val now = Instant.parse("2026-12-03T05:00:00Z").toEpochMilli()
+-    private fun data() = WeatherForecast(city.key, city.today(now), 17.2, 28.9, 45, now)
++    private fun data() = WeatherForecast(city.key, city.today(now), 22.4, 17.2, 28.9, 45, now)
+ 
+     @Test fun sameDayFreshCacheDoesNotFetchButExpiredDoes() {
+         assertFalse(WeatherRules.shouldFetch(data(), city, now + 1000, 0, false))
+@@ -31,6 +31,8 @@ class WeatherRulesTest {
+         assertTrue(WeatherRules.shouldFetch(null, city, now, now - 900000, false))
+     }
+     @Test fun invalidValuesAndClockRollbackInvalidateCache() {
++        assertTrue(WeatherRules.usable(data().copy(temp = 16.5), city, now))
++        assertFalse(WeatherRules.usable(data().copy(temp = Double.NaN), city, now))
+         assertFalse(WeatherRules.usable(data().copy(low = Double.NaN), city, now))
+         assertFalse(WeatherRules.usable(data().copy(low = 30.0), city, now))
+         assertTrue(WeatherRules.shouldFetch(data(), city, now - 1000, now, false))

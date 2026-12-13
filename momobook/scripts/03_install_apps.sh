@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# Stage 3: Build molauncher, install App Store (Aurora Store) & full app suite
+# (Magisk, molauncher, KOReader + Dropbox plugin, Readest, EinkBro, plus any extra APKs),
+# set molauncher as default HOME, grant widget binding, and disable factory OTA popup.
+#
+# Usage:
+#   ./momobook/scripts/03_install_apps.sh [--rebuild]
+
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/_common.sh"
+
+REBUILD=0
+for arg in "$@"; do
+  case "$arg" in
+    --rebuild) REBUILD=1 ;;
+    -h|--help)
+      echo "Usage: $0 [--rebuild]"
+      exit 0
+      ;;
+    *) die "未知參數：$arg" ;;
+  esac
+done
+
+require_adb_device
+adb_s wait-for-device
+until [ "$(adb_s shell getprop sys.boot_completed | tr -d '\r\n')" = "1" ]; do
+  sleep 2
+done
+
+BUILD_TYPE="$(adb_s shell getprop ro.build.type | tr -d '\r\n')"
+if [ "$BUILD_TYPE" != "userdebug" ]; then
+  die "ro.build.type='$BUILD_TYPE'（預期 userdebug）。請先執行 02_root_and_modules.sh 並重開機解除安裝鎖。"
+fi
+
+# 1. Build molauncher from repo root
+LAUNCHER_APK="$REPO_ROOT/app/build/outputs/apk/debug/app-debug.apk"
+if [ "$REBUILD" -eq 1 ] || [ ! -s "$LAUNCHER_APK" ]; then
+  log_info "編譯 molauncher APK..."
+  export ANDROID_HOME="${ANDROID_HOME:-/opt/homebrew/share/android-commandlinetools}"
+  [ -d "$ANDROID_HOME" ] || export ANDROID_HOME="$HOME/Library/Android/sdk"
+  (cd "$REPO_ROOT" && ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug)
+fi
+[ -s "$LAUNCHER_APK" ] || die "找不到編譯輸出：$LAUNCHER_APK"
+
+# 2. Install molauncher
+log_info "安裝 molauncher（閱讀桌面）..."
+adb_s install -r "$LAUNCHER_APK"
+
+# 3. Install downloaded App Store (Aurora Store), Magisk, KOReader, Readest, EinkBro
+shopt -s nullglob
+APKS=("$DOWNLOADS_DIR/apks/"*.apk "$DOWNLOADS_DIR/extra_apks/"*.apk)
+shopt -u nullglob
+[ "${#APKS[@]}" -gt 0 ] || die "找不到 APK，請先執行 ./momobook/scripts/00_download_assets.sh"
+
+for apk in "${APKS[@]}"; do
+  log_info "安裝 APK：$(basename "$apk")"
+  adb_s install -r "$apk"
+done
+
+# 4. Install KOReader Dropbox sync plugin if present
+DROPBOX_PLUGIN_SRC="$DOWNLOADS_DIR/dropboxsync.koplugin/dropboxsync.koplugin"
+if [ -d "$DROPBOX_PLUGIN_SRC" ]; then
+  log_info "部署 KOReader dropboxsync.koplugin..."
+  adb_s shell "mkdir -p /sdcard/koreader/plugins/dropboxsync.koplugin"
+  adb_s push "$DROPBOX_PLUGIN_SRC/." /sdcard/koreader/plugins/dropboxsync.koplugin/
+  adb_s shell "am force-stop org.koreader.launcher" || true
+fi
+
+# 5. Configure default HOME, widget permission, and disable factory OTA popup
+log_info "設定 molauncher 為預設主畫面、授權小工具綁定並停用原廠 FOTA 更新彈窗..."
+adb_s shell "/debug_ramdisk/su -c '
+cmd package set-home-activity local.momobook.dashboard/com.saranomy.nolauncher.DashboardActivity
+appwidget grantbind --package local.momobook.dashboard --user 0
+pm disable-user --user 0 com.abupdate.fota_demo_iot
+am force-stop com.abupdate.fota_demo_iot
+'"
+
+cat <<'EOF'
+
+======================================================================
+核心桌面與 App Store／開源閱讀套件已安裝完成！
+
+接下來（依需求在裝置上或透過指令處理）：
+  1. 商店 App（Kindle / HyRead / BooxReader 等）：
+     在桌面開啟「Aurora Store」（匿名或 Google 登入）即可直接搜尋安裝。
+     - 若部分 App 啟動出現 Google Play 檢查（PairIP），請執行：
+       ./momobook/scripts/fix_pairip_installer.sh <package_name>
+  2. 若需要完整 GMS 替代環境（microG + Zygisk / Vector / FakeGApps）：
+     ./momobook/scripts/04_install_microg.sh
+  3. 整機驗收檢查：
+     ./momobook/scripts/verify_device.sh
+======================================================================
+EOF
