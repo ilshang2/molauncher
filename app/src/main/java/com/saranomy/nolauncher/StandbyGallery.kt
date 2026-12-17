@@ -31,8 +31,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -444,42 +444,30 @@ fun StandbyGalleryDialog(
                 repository.loadThumbnail(previewItem, maxWidth = 640)?.asImageBitmap()
             }
         }
-        AlertDialog(
+        EInkDialogFrame(
             onDismissRequest = { previewId = null },
-            containerColor = Color.White,
-            titleContentColor = Color.Black,
-            textContentColor = Color.Black,
             title = {
                 Column {
                     Text(previewItem.title, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(previewItem.sourceLabel, fontSize = 12.sp, color = Color(0xFF444444))
+                    Text(previewItem.sourceLabel, fontSize = 14.sp, color = Color(0xFF1A1A1A))
                 }
             },
-            text = {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(0.75f)
-                            .aspectRatio(1264f / 1680f)
-                            .border(1.5.dp, Color.Black, RoundedCornerShape(6.dp))
-                            .clip(RoundedCornerShape(6.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        val bmp = fullPreview
-                        if (bmp != null) {
-                            Image(
-                                bitmap = bmp,
-                                contentDescription = previewItem.title,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        } else {
-                            Text("載入預覽中…", fontSize = 13.sp, color = Color(0xFF444444))
+            actions = {
+                if (!previewItem.isBuiltIn) {
+                    TextButton(
+                        enabled = busyAction == null,
+                        onClick = {
+                            repository.deleteItem(previewItem)
+                            previewId = null
+                            refreshTick++
                         }
+                    ) {
+                        Text("刪除", fontSize = 15.sp, color = Color.Black)
                     }
                 }
-            },
-            confirmButton = {
+                TextButton(onClick = { previewId = null }) {
+                    Text("返回", fontSize = 15.sp, color = Color.Black)
+                }
                 TextButton(
                     enabled = busyAction == null,
                     onClick = {
@@ -503,137 +491,144 @@ fun StandbyGalleryDialog(
                         }
                     }
                 ) {
-                    Text(if (busyAction != null) "套用中…" else "設為待機背景", fontWeight = FontWeight.Bold, color = Color.Black)
+                    Text(if (busyAction != null) "套用中…" else "設為待機背景", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.Black)
                 }
-            },
-            dismissButton = {
-                Row {
-                    if (!previewItem.isBuiltIn) {
-                        TextButton(
-                            enabled = busyAction == null,
-                            onClick = {
-                                repository.deleteItem(previewItem)
-                                previewId = null
-                                refreshTick++
-                            }
-                        ) {
-                            Text("刪除", color = Color.Black)
-                        }
-                    }
-                    TextButton(onClick = { previewId = null }) {
-                        Text("返回", color = Color.Black)
+            }
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.75f)
+                        .aspectRatio(1264f / 1680f)
+                        .border(1.5.dp, Color.Black, RoundedCornerShape(6.dp))
+                        .clip(RoundedCornerShape(6.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    val bmp = fullPreview
+                    if (bmp != null) {
+                        Image(
+                            bitmap = bmp,
+                            contentDescription = previewItem.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Text("載入預覽中…", fontSize = 14.5.sp, color = Color(0xFF1A1A1A))
                     }
                 }
             }
-        )
+        }
         return
     }
 
-    AlertDialog(
+    val listState = rememberLazyListState()
+    EInkDialogFrame(
         onDismissRequest = onDismiss,
-        containerColor = Color.White,
-        titleContentColor = Color.Black,
-        textContentColor = Color.Black,
         title = {
             Column {
                 Text("momoBOOK 待機背景圖庫（${items.size} 張）", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                Text("自動轉為 1264×1680 E-Ink 灰階格式", fontSize = 12.sp, color = Color(0xFF444444))
+                Text("自動轉為 1264×1680 E-Ink 灰階格式", fontSize = 14.sp, color = Color(0xFF1A1A1A))
             }
         },
-        text = {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    GalleryActionChip(
-                        text = if (busyAction == "bing") "抓取中…" else "抓 Bing 每日圖",
-                        enabled = busyAction == null,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        busyAction = "bing"
-                        statusText = "正在下載 Bing 每日圖片…"
-                        scope.launch {
-                            try {
-                                val added = repository.fetchNextBingDaily()
-                                statusText = "已加入：${added.title}"
-                                refreshTick++
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (e: Exception) {
-                                statusText = "Bing 抓圖失敗：${e.message ?: "請檢查網路"}"
-                            } finally {
-                                busyAction = null
-                            }
-                        }
-                    }
-                    GalleryActionChip(
-                        text = if (busyAction == "random") "抓取中…" else "抓隨機圖",
-                        enabled = busyAction == null,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        busyAction = "random"
-                        statusText = "正在下載隨機圖片…"
-                        scope.launch {
-                            try {
-                                val added = repository.fetchRandomImage()
-                                statusText = "已加入：${added.title}"
-                                refreshTick++
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (e: Exception) {
-                                statusText = "隨機抓圖失敗：${e.message ?: "請檢查網路"}"
-                            } finally {
-                                busyAction = null
-                            }
-                        }
-                    }
-                }
-                if (statusText.isNotEmpty()) {
-                    Spacer(Modifier.height(6.dp))
-                    Text(statusText, fontSize = 12.sp, color = Color(0xFF222222), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
-                Spacer(Modifier.height(8.dp))
-                HorizontalDivider(color = Color(0xFFCCCCCC))
-                Spacer(Modifier.height(8.dp))
-
-                val rows = remember(items) { items.chunked(2) }
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 440.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(rows, key = { row -> row.joinToString("|") { it.id } }) { row ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            for (i in 0 until 2) {
-                                val item = row.getOrNull(i)
-                                if (item == null) {
-                                    Spacer(Modifier.weight(1f))
-                                } else {
-                                    StandbyGridCard(
-                                        item = item,
-                                        isActive = item.id == activeId,
-                                        repository = repository,
-                                        onClick = { previewId = item.id },
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
+        footerHint = if (listState.canScrollForward) {
+            { Text("▼ 向下滑動查看更多圖片", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Color.Black) }
+        } else null,
+        actions = {
             TextButton(onClick = onDismiss) {
                 Text("關閉", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.Black)
             }
         }
-    )
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                GalleryActionChip(
+                    text = if (busyAction == "bing") "抓取中…" else "抓 Bing 每日圖",
+                    enabled = busyAction == null,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    busyAction = "bing"
+                    statusText = "正在下載 Bing 每日圖片…"
+                    scope.launch {
+                        try {
+                            val added = repository.fetchNextBingDaily()
+                            statusText = "已加入：${added.title}"
+                            refreshTick++
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            statusText = "Bing 抓圖失敗：${e.message ?: "請檢查網路"}"
+                        } finally {
+                            busyAction = null
+                        }
+                    }
+                }
+                GalleryActionChip(
+                    text = if (busyAction == "random") "抓取中…" else "抓隨機圖",
+                    enabled = busyAction == null,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    busyAction = "random"
+                    statusText = "正在下載隨機圖片…"
+                    scope.launch {
+                        try {
+                            val added = repository.fetchRandomImage()
+                            statusText = "已加入：${added.title}"
+                            refreshTick++
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            statusText = "隨機抓圖失敗：${e.message ?: "請檢查網路"}"
+                        } finally {
+                            busyAction = null
+                        }
+                    }
+                }
+            }
+            if (statusText.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                Text(statusText, fontSize = 14.sp, color = Color(0xFF1A1A1A), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            Spacer(Modifier.height(8.dp))
+            HorizontalDivider(color = Color(0xFFCCCCCC))
+            Spacer(Modifier.height(8.dp))
+
+            val rows = remember(items) { items.chunked(2) }
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 520.dp)
+                    .einkLazyListScrollbar(listState)
+                    .padding(end = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(rows, key = { row -> row.joinToString("|") { it.id } }) { row ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        for (i in 0 until 2) {
+                            val item = row.getOrNull(i)
+                            if (item == null) {
+                                Spacer(Modifier.weight(1f))
+                            } else {
+                                StandbyGridCard(
+                                    item = item,
+                                    isActive = item.id == activeId,
+                                    repository = repository,
+                                    onClick = { previewId = item.id },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -677,13 +672,13 @@ private fun StandbyGridCard(
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
-                Text("載入中", fontSize = 11.sp, color = Color(0xFF555555))
+                Text("載入中", fontSize = 14.sp, color = Color(0xFF1A1A1A))
             }
         }
         Spacer(Modifier.height(4.dp))
         Text(
             text = if (isActive) "★ ${item.title}" else item.title,
-            fontSize = 12.5.sp,
+            fontSize = 14.5.sp,
             fontWeight = FontWeight.Bold,
             color = Color.Black,
             maxLines = 1,
@@ -691,8 +686,8 @@ private fun StandbyGridCard(
         )
         Text(
             text = item.sourceLabel,
-            fontSize = 10.5.sp,
-            color = Color(0xFF444444),
+            fontSize = 13.5.sp,
+            color = Color(0xFF1A1A1A),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -715,7 +710,7 @@ private fun GalleryActionChip(
     ) {
         Text(
             text = text,
-            fontSize = 13.sp,
+            fontSize = 14.sp,
             fontWeight = FontWeight.Bold,
             color = if (enabled) Color.Black else Color(0xFF888888),
             maxLines = 1,

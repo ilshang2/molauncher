@@ -99,7 +99,9 @@ class NoLauncher : ComponentActivity() {
     }
 
     private lateinit var prefs: LauncherPrefs
+    private val themePrefs by lazy { HomeThemePrefs(this) }
     private lateinit var appChangeReceiver: AppChangeReceiver
+    private var fontChoice by mutableStateOf(AppFontChoice.SYSTEM)
 
     private var allApps by mutableStateOf(listOf<AppItem>())
     private var visibleApps by mutableStateOf(listOf<AppItem>())
@@ -164,7 +166,7 @@ class NoLauncher : ComponentActivity() {
         }
 
         setContent {
-            NoLauncherTheme {
+            NoLauncherTheme(fontChoice = fontChoice) {
                 LauncherScreen()
             }
         }
@@ -173,6 +175,7 @@ class NoLauncher : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         self = this
+        fontChoice = themePrefs.fontChoice
         load(forceRefresh = false)
     }
 
@@ -207,6 +210,7 @@ class NoLauncher : ComponentActivity() {
     }
 
     private fun syncPrefsToState() {
+        fontChoice = themePrefs.fontChoice
         columns = prefs.columns
         rowsPerPage = prefs.rowsPerPage
         showBorders = prefs.showBorders

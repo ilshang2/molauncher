@@ -116,7 +116,7 @@ fun WeatherPanel(
             val sourceUrl = if (today.source == WeatherForecast.SOURCE_WTTR) "https://wttr.in/" else "https://open-meteo.com/"
             Text(
                 text = if (coordinator.throttledNotice) "剛更新過 · ${today.source}" else today.source,
-                fontSize = 13.5.sp,
+                fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,
                 color = Color(0xFF1A1A1A),
                 maxLines = 1,
@@ -165,61 +165,68 @@ private fun WeatherCityPicker(repository: WeatherRepository, selected: WeatherCi
     var searching by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
-    AlertDialog(
+    val scrollState = rememberScrollState()
+    EInkDialogFrame(
         onDismissRequest = onDismiss,
-        containerColor = Color.White,
-        titleContentColor = Color(0xFF111111),
-        textContentColor = Color(0xFF111111),
         title = { Text("天氣城市", fontSize = 18.sp, fontWeight = FontWeight.SemiBold) },
-        text = {
-            Column(Modifier.heightIn(max = 430.dp).verticalScroll(rememberScrollState())) {
-                Text("目前：${selected.name}。點選城市即可儲存。", fontSize = 14.sp)
-                Row(Modifier.fillMaxWidth()) {
-                    WeatherCity.QUICK.forEach { city ->
-                        TextButton(onClick = { onSelect(city) }, modifier = Modifier.weight(1f)) {
-                            Text(city.name, color = Color.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
+        footerHint = if (scrollState.canScrollForward) {
+            { Text("▼ 向下滑動查看搜尋結果", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Color.Black) }
+        } else null,
+        actions = { TextButton(onClick = onDismiss) { Text("關閉", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.Black) } }
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(max = 520.dp)
+                .einkVerticalScrollbar(scrollState)
+                .verticalScroll(scrollState)
+                .padding(end = 10.dp)
+        ) {
+            Text("目前：${selected.name}。點選城市即可儲存。", fontSize = 14.sp)
+            Row(Modifier.fillMaxWidth()) {
+                WeatherCity.QUICK.forEach { city ->
+                    TextButton(onClick = { onSelect(city) }, modifier = Modifier.weight(1f)) {
+                        Text(city.name, fontSize = 14.sp, color = Color.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
-                OutlinedTextField(
-                    query,
-                    onValueChange = { query = it; results = emptyList(); message = "" },
-                    label = { Text("搜尋城市（中文或英文）") },
-                    singleLine = true,
-                    enabled = !searching,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                TextButton(
-                    enabled = query.trim().length >= 2 && !searching,
-                    onClick = {
-                        searching = true
-                        message = ""
-                        scope.launch {
-                            try {
-                                results = repository.search(query)
-                                if (results.isEmpty()) message = "找不到城市，請嘗試英文名稱。"
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (_: Exception) {
-                                message = "搜尋失敗，請檢查網路後再試。"
-                            } finally {
-                                searching = false
-                            }
-                        }
-                    }
-                ) { Text(if (searching) "搜尋中…" else "搜尋", color = Color.Black) }
-                if (message.isNotEmpty()) Text(message, fontSize = 14.sp)
-                results.forEach { city ->
-                    Column(Modifier.fillMaxWidth().clickable { onSelect(city) }.padding(vertical = 10.dp)) {
-                        Text(city.name, fontSize = 17.sp)
-                        Text(city.region, fontSize = 12.sp, color = Color.DarkGray)
-                    }
-                }
-                Text("顯示所選城市的目前天氣與當日高低溫。資料：Open-Meteo（wttr.in 自動備援）；城市：GeoNames。", fontSize = 12.sp, color = Color.DarkGray)
             }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("關閉", color = Color.Black) } }
-    )
+            OutlinedTextField(
+                query,
+                onValueChange = { query = it; results = emptyList(); message = "" },
+                label = { Text("搜尋城市（中文或英文）") },
+                singleLine = true,
+                enabled = !searching,
+                modifier = Modifier.fillMaxWidth()
+            )
+            TextButton(
+                enabled = query.trim().length >= 2 && !searching,
+                onClick = {
+                    searching = true
+                    message = ""
+                    scope.launch {
+                        try {
+                            results = repository.search(query)
+                            if (results.isEmpty()) message = "找不到城市，請嘗試英文名稱。"
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            message = "搜尋失敗，請檢查網路後再試。"
+                        } finally {
+                            searching = false
+                        }
+                    }
+                }
+            ) { Text(if (searching) "搜尋中…" else "搜尋", fontSize = 14.5.sp, color = Color.Black) }
+            if (message.isNotEmpty()) Text(message, fontSize = 14.sp)
+            results.forEach { city ->
+                Column(Modifier.fillMaxWidth().clickable { onSelect(city) }.padding(vertical = 10.dp)) {
+                    Text(city.name, fontSize = 17.sp)
+                    Text(city.region, fontSize = 14.sp, color = Color(0xFF1A1A1A))
+                }
+            }
+            Text("顯示所選城市的目前天氣與當日高低溫。資料：Open-Meteo（wttr.in 自動備援）；城市：GeoNames。", fontSize = 13.5.sp, color = Color(0xFF1A1A1A))
+        }
+    }
 }
 
 /** Small monochrome vector symbols, drawn locally for the e-ink screen. */

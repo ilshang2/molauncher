@@ -16,12 +16,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -55,10 +55,12 @@ import androidx.compose.ui.unit.sp
 @Composable
 fun Theme888SettingsDialog(
     activeTheme: HomeThemeSpec,
+    fontChoice: AppFontChoice,
     fullscreenEnabled: Boolean,
     prophetUseLineArt: Boolean,
     prophetSlotCount: Int,
     onSelectTheme: (HomeThemeSpec) -> Unit,
+    onSelectFontChoice: (AppFontChoice) -> Unit,
     onToggleFullscreen: (Boolean) -> Unit,
     onToggleProphetLineArt: (Boolean) -> Unit,
     onOpenProphetPicker: () -> Unit,
@@ -70,144 +72,197 @@ fun Theme888SettingsDialog(
     onOpenSystemSettings: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    val scrollState = rememberScrollState()
+    EInkDialogFrame(
         onDismissRequest = onDismiss,
-        containerColor = Color.White,
-        titleContentColor = Color.Black,
-        textContentColor = Color.Black,
         title = {
             Column {
                 Text("888theme 桌面主題設定", fontSize = 19.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    "可自由切換多種首頁版面，原版首頁完整保留",
-                    fontSize = 12.sp,
-                    color = Color(0xFF444444)
+                    "可自由切換多種首頁版面與字體，原版首頁完整保留",
+                    fontSize = 14.sp,
+                    color = Color(0xFF1A1A1A)
                 )
             }
         },
-        text = {
-            Column(
-                modifier = Modifier
-                    .heightIn(max = 460.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text("選擇首頁主題", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                HomeThemeRegistry.themes.forEach { spec ->
-                    val isSelected = spec.id == activeTheme.id
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .border(
-                                width = if (isSelected) 2.dp else 1.dp,
-                                color = if (isSelected) Color.Black else Color(0xFF999999),
-                                shape = RoundedCornerShape(8.dp)
-                            )
-                            .selectable(
-                                selected = isSelected,
-                                role = Role.RadioButton,
-                                onClick = { onSelectTheme(spec) }
-                            )
-                            .padding(horizontal = 8.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RadioButton(
-                            selected = isSelected,
-                            onClick = null,
-                            colors = RadioButtonDefaults.colors(
-                                selectedColor = Color.Black,
-                                unselectedColor = Color(0xFF555555)
-                            )
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(spec.title, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.Black)
-                            Text(spec.subtitle, fontSize = 12.sp, color = Color(0xFF444444))
-                        }
-                    }
-                }
-
-                HorizontalDivider(color = Color(0xFFCCCCCC))
-
-                SettingsSwitchRow(
-                    title = "全螢幕隱藏系統時間列",
-                    subtitle = "隱藏上方系統時間與導覽條（從頂端下滑可暫時叫出）",
-                    checked = fullscreenEnabled,
-                    onCheckedChange = onToggleFullscreen
+        footerHint = if (scrollState.canScrollForward) {
+            {
+                Text(
+                    "▼ 向下滑動還有更多設定",
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.Black
                 )
-
-                if (activeTheme.id == HomeThemeRegistry.ID_DAILY_PROPHET) {
-                    SettingsSwitchRow(
-                        title = "魔法線條向量圖示",
-                        subtitle = "開啟時優先顯示報紙線條插畫，關閉則顯示灰階原圖示",
-                        checked = prophetUseLineArt,
-                        onCheckedChange = onToggleProphetLineArt
-                    )
-
-                    SettingsLinkRow(
-                        title = "設定魔法程式目錄（$prophetSlotCount / 9）",
-                        subtitle = "挑選 3×3 九宮格顯示的 App 或桌面捷徑（長按格子可改副標與圖示）"
-                    ) {
-                        onDismiss()
-                        onOpenProphetPicker()
-                    }
-                } else if (activeTheme.id == HomeThemeRegistry.ID_ROC_CALENDAR) {
-                    SettingsLinkRow(
-                        title = "設定底部快速啟動 App",
-                        subtitle = "挑選常用 App（主題 1 最多 9 個，月曆底部顯示前 6 個）"
-                    ) {
-                        onDismiss()
-                        onOpenClassicFavorites()
-                    }
-                    SettingsLinkRow(
-                        title = "更新中華民國辦公日曆資料",
-                        subtitle = "重新從 TaiwanCalendar / 政府開放資料同步假日表"
-                    ) {
-                        onDismiss()
-                        onRefreshRocCalendar()
-                    }
-                } else {
-                    SettingsLinkRow(
-                        title = "設定經典首頁常用應用",
-                        subtitle = "挑選底部卡片顯示的常用 App（最多 9 個）"
-                    ) {
-                        onDismiss()
-                        onOpenClassicFavorites()
-                    }
-                    SettingsLinkRow(
-                        title = "設定繼續閱讀小工具",
-                        subtitle = "綁定或更換桌面 AppWidget"
-                    ) {
-                        onDismiss()
-                        onOpenWidgetPicker()
-                    }
-                }
-
-                HorizontalDivider(color = Color(0xFFCCCCCC))
-
-                SettingsLinkRow(
-                    title = "待機背景圖庫（內建 / Bing 每日圖 / 隨機圖）",
-                    subtitle = "內建哆啦A夢／探險活寶夕陽圖，支援抓取 Bing 每日圖與隨機圖擴充並套用"
-                ) {
-                    onDismiss()
-                    onOpenStandbyGallery()
-                }
-                SettingsLinkRow(title = "開啟全部應用程式", subtitle = "瀏覽、搜尋與管理所有已安裝 App") {
-                    onDismiss()
-                    onOpenAllApps()
-                }
-                SettingsLinkRow(title = "Android 系統設定", subtitle = "開啟裝置設定頁面") {
-                    onDismiss()
-                    onOpenSystemSettings()
-                }
             }
-        },
-        confirmButton = {
+        } else null,
+        actions = {
             TextButton(onClick = onDismiss) {
                 Text("完成", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.Black)
             }
         }
-    )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 620.dp)
+                .einkVerticalScrollbar(scrollState)
+                .verticalScroll(scrollState)
+                .padding(end = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text("選擇首頁主題", fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
+            HomeThemeRegistry.themes.forEach { spec ->
+                val isSelected = spec.id == activeTheme.id
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(
+                            width = if (isSelected) 2.dp else 1.dp,
+                            color = if (isSelected) Color.Black else Color(0xFF999999),
+                            shape = RoundedCornerShape(8.dp)
+                        )
+                        .selectable(
+                            selected = isSelected,
+                            role = Role.RadioButton,
+                            onClick = { onSelectTheme(spec) }
+                        )
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    RadioButton(
+                        selected = isSelected,
+                        onClick = null,
+                        colors = RadioButtonDefaults.colors(
+                            selectedColor = Color.Black,
+                            unselectedColor = Color(0xFF555555)
+                        )
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(spec.title, fontSize = 15.5.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                        Text(spec.subtitle, fontSize = 13.5.sp, color = Color(0xFF1A1A1A))
+                    }
+                }
+            }
+
+            HorizontalDivider(color = Color(0xFFCCCCCC))
+
+            Text("介面字體（英數 JetBrains Mono）", fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                AppFontChoice.entries.forEach { choice ->
+                    val selectedFont = choice == fontChoice
+                    val shortLabel = when (choice) {
+                        AppFontChoice.SYSTEM -> "系統黑體"
+                        AppFontChoice.HUNINN -> "粉圓圓體"
+                        AppFontChoice.IANSUI -> "芫荽手寫"
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .border(
+                                width = if (selectedFont) 2.dp else 1.dp,
+                                color = if (selectedFont) Color.Black else Color(0xFF888888),
+                                shape = RoundedCornerShape(8.dp)
+                            )
+                            .selectable(
+                                selected = selectedFont,
+                                role = Role.RadioButton,
+                                onClick = { onSelectFontChoice(choice) }
+                            )
+                            .padding(horizontal = 6.dp, vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = if (selectedFont) "● $shortLabel" else shortLabel,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.Black,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+            Text(fontChoice.subtitle, fontSize = 13.5.sp, color = Color(0xFF1A1A1A))
+
+            HorizontalDivider(color = Color(0xFFCCCCCC))
+
+            SettingsSwitchRow(
+                title = "全螢幕隱藏系統時間列",
+                subtitle = "隱藏上方系統時間與導覽條（從頂端下滑可暫時叫出）",
+                checked = fullscreenEnabled,
+                onCheckedChange = onToggleFullscreen
+            )
+
+            if (activeTheme.id == HomeThemeRegistry.ID_DAILY_PROPHET) {
+                SettingsSwitchRow(
+                    title = "魔法線條向量圖示",
+                    subtitle = "開啟時優先顯示報紙線條插畫，關閉則顯示灰階原圖示",
+                    checked = prophetUseLineArt,
+                    onCheckedChange = onToggleProphetLineArt
+                )
+
+                SettingsLinkRow(
+                    title = "設定魔法程式目錄（$prophetSlotCount / 9）",
+                    subtitle = "挑選 3×3 九宮格顯示的 App 或桌面捷徑（長按格子可改副標與圖示）"
+                ) {
+                    onDismiss()
+                    onOpenProphetPicker()
+                }
+            } else if (activeTheme.id == HomeThemeRegistry.ID_ROC_CALENDAR) {
+                SettingsLinkRow(
+                    title = "設定底部快速啟動 App",
+                    subtitle = "挑選常用 App（主題 1 最多 9 個，月曆底部顯示前 6 個）"
+                ) {
+                    onDismiss()
+                    onOpenClassicFavorites()
+                }
+                SettingsLinkRow(
+                    title = "更新中華民國辦公日曆資料",
+                    subtitle = "重新從 TaiwanCalendar / 政府開放資料同步假日表"
+                ) {
+                    onDismiss()
+                    onRefreshRocCalendar()
+                }
+            } else {
+                SettingsLinkRow(
+                    title = "設定經典首頁常用應用",
+                    subtitle = "挑選底部卡片顯示的常用 App（最多 9 個）"
+                ) {
+                    onDismiss()
+                    onOpenClassicFavorites()
+                }
+                SettingsLinkRow(
+                    title = "設定繼續閱讀小工具",
+                    subtitle = "綁定或更換桌面 AppWidget"
+                ) {
+                    onDismiss()
+                    onOpenWidgetPicker()
+                }
+            }
+
+            HorizontalDivider(color = Color(0xFFCCCCCC))
+
+            SettingsLinkRow(
+                title = "待機背景圖庫（內建 / Bing 每日圖 / 隨機圖）",
+                subtitle = "內建哆啦A夢／探險活寶夕陽圖，支援抓取 Bing 每日圖與隨機圖擴充並套用"
+            ) {
+                onDismiss()
+                onOpenStandbyGallery()
+            }
+            SettingsLinkRow(title = "開啟全部應用程式", subtitle = "瀏覽、搜尋與管理所有已安裝 App") {
+                onDismiss()
+                onOpenAllApps()
+            }
+            SettingsLinkRow(title = "Android 系統設定", subtitle = "開啟裝置設定頁面") {
+                onDismiss()
+                onOpenSystemSettings()
+            }
+        }
+    }
 }
 
 @Composable
@@ -229,8 +284,8 @@ private fun SettingsSwitchRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-            Text(subtitle, fontSize = 11.5.sp, color = Color(0xFF444444))
+            Text(title, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, fontSize = 13.5.sp, color = Color(0xFF1A1A1A))
         }
         Spacer(Modifier.width(8.dp))
         Switch(
@@ -255,8 +310,8 @@ private fun SettingsLinkRow(title: String, subtitle: String, onClick: () -> Unit
             .clickable(onClick = onClick)
             .padding(vertical = 6.dp)
     ) {
-        Text(title, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.Black)
-        Text(subtitle, fontSize = 11.5.sp, color = Color(0xFF444444))
+        Text(title, fontSize = 15.5.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+        Text(subtitle, fontSize = 13.5.sp, color = Color(0xFF1A1A1A))
     }
 }
 
@@ -311,53 +366,24 @@ fun ProphetSlotPickerDialog(
         }
     }
 
-    AlertDialog(
+    val listState = rememberLazyListState()
+    EInkDialogFrame(
         onDismissRequest = onDismiss,
-        containerColor = Color.White,
-        titleContentColor = Color.Black,
-        textContentColor = Color.Black,
         title = {
             Column {
                 Text("魔法程式目錄（${chosen.size} / 9）", fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 if (!appsLoaded) {
-                    Text("正在掃描已安裝應用程式…", fontSize = 12.sp, color = Color(0xFF444444))
+                    Text("正在掃描已安裝應用程式…", fontSize = 14.sp, color = Color(0xFF1A1A1A))
                 }
             }
         },
-        text = {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 420.dp)
-            ) {
-                items(rows, key = { it.key }) { row ->
-                    when (row) {
-                        is ProphetPickerRow.Header -> {
-                            Text(
-                                text = row.text,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF444444),
-                                modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
-                            )
-                        }
-                        is ProphetPickerRow.Entry -> {
-                            PickerCheckRow(
-                                label = row.label,
-                                checked = row.token in chosen,
-                                onToggle = { yes ->
-                                    dirty = true
-                                    if (!yes) chosen = chosen - row.token
-                                    else if (chosen.size < 9) chosen = chosen + row.token
-                                    else onLimitReached()
-                                }
-                            )
-                        }
-                    }
-                }
+        footerHint = if (listState.canScrollForward) {
+            { Text("▼ 向下滑動查看全部 App", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Color.Black) }
+        } else null,
+        actions = {
+            TextButton(onClick = onDismiss) {
+                Text("取消", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.Black)
             }
-        },
-        confirmButton = {
             TextButton(
                 enabled = appsLoaded,
                 onClick = { onSave(chosen) }
@@ -369,13 +395,43 @@ fun ProphetSlotPickerDialog(
                     color = if (appsLoaded) Color.Black else Color(0xFF888888)
                 )
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("取消", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+        }
+    ) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 540.dp)
+                .einkLazyListScrollbar(listState)
+                .padding(end = 10.dp)
+        ) {
+            items(rows, key = { it.key }) { row ->
+                when (row) {
+                    is ProphetPickerRow.Header -> {
+                        Text(
+                            text = row.text,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF1A1A1A),
+                            modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
+                        )
+                    }
+                    is ProphetPickerRow.Entry -> {
+                        PickerCheckRow(
+                            label = row.label,
+                            checked = row.token in chosen,
+                            onToggle = { yes ->
+                                dirty = true
+                                if (!yes) chosen = chosen - row.token
+                                else if (chosen.size < 9) chosen = chosen + row.token
+                                else onLimitReached()
+                            }
+                        )
+                    }
+                }
             }
         }
-    )
+    }
 }
 
 @Composable
@@ -436,19 +492,37 @@ fun ProphetSlotEditDialog(
     var selectedIconName by rememberSaveable(slot.token) { mutableStateOf(slot.iconKey.name) }
     val selectedIcon = ProphetIconKey.entries.firstOrNull { it.name == selectedIconName } ?: slot.iconKey
 
-    AlertDialog(
+    val editScrollState = rememberScrollState()
+    EInkDialogFrame(
         onDismissRequest = onDismiss,
-        containerColor = Color.White,
-        titleContentColor = Color.Black,
-        textContentColor = Color.Black,
         title = { Text("編輯格子 #${slotIndex + 1}", fontSize = 18.sp, fontWeight = FontWeight.Bold) },
-        text = {
-            Column(
-                modifier = Modifier
-                    .heightIn(max = 460.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
+        footerHint = if (editScrollState.canScrollForward) {
+            { Text("▼ 向下滑動查看操作按鈕", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Color.Black) }
+        } else null,
+        actions = {
+            TextButton(onClick = onDismiss) {
+                Text("取消", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+            }
+            TextButton(onClick = {
+                val titleOverride = titleText.trim().takeIf { it.isNotEmpty() && it != defaultTitle }
+                val subtitleOverride = subtitleText.trim().takeIf { it != defaultSubtitle }
+                val iconOverride = selectedIcon.takeIf { it != defaultIcon }
+                onSaveCustom(titleOverride, subtitleOverride, iconOverride)
+                onDismiss()
+            }) {
+                Text("儲存", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+            }
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 560.dp)
+                .einkVerticalScrollbar(editScrollState)
+                .verticalScroll(editScrollState)
+                .padding(end = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ActionChip(
                         text = "往前一格",
@@ -493,7 +567,7 @@ fun ProphetSlotEditDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                Text("選擇魔法線條圖示", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text("選擇魔法線條圖示", fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
                 val iconRows = ProphetIconKey.entries.chunked(4)
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     iconRows.forEach { rowIcons ->
@@ -549,24 +623,7 @@ fun ProphetSlotEditDialog(
                     onDismiss()
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                val titleOverride = titleText.trim().takeIf { it.isNotEmpty() && it != defaultTitle }
-                val subtitleOverride = subtitleText.trim().takeIf { it != defaultSubtitle }
-                val iconOverride = selectedIcon.takeIf { it != defaultIcon }
-                onSaveCustom(titleOverride, subtitleOverride, iconOverride)
-                onDismiss()
-            }) {
-                Text("儲存", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.Black)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("取消", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.Black)
-            }
         }
-    )
 }
 
 @Composable
@@ -585,7 +642,7 @@ private fun ActionChip(
     ) {
         Text(
             text = text,
-            fontSize = 13.sp,
+            fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold,
             color = if (enabled) Color.Black else Color(0xFF999999),
             maxLines = 1,

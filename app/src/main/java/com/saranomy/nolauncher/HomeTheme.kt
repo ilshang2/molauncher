@@ -28,7 +28,7 @@ object HomeThemeRegistry {
             id = ID_CLASSIC,
             order = 1,
             title = "主題 1 · 經典閱讀儀表板",
-            subtitle = "日期氣象・閱讀小工具・6 格常用應用",
+            subtitle = "日期氣象・閱讀小工具・9 格常用應用",
             defaultFullscreen = false
         ),
         HomeThemeSpec(
@@ -49,6 +49,17 @@ object HomeThemeRegistry {
 
     fun resolve(id: String?): HomeThemeSpec =
         themes.firstOrNull { it.id == id } ?: themes.first()
+}
+
+enum class AppFontChoice(val id: String, val label: String, val subtitle: String) {
+    SYSTEM("system", "系統黑體＋JetBrains Mono（預設）", "英文數字採 JetBrains Mono，中文採系統清晰黑體"),
+    HUNINN("huninn", "粉圓圓體＋JetBrains Mono", "英文數字採 JetBrains Mono，中文採 jf open 粉圓 2.1（OFL）"),
+    IANSUI("iansui", "芫荽手寫風＋JetBrains Mono", "英文數字採 JetBrains Mono，中文採芫荽體（類翩翩風，OFL）");
+
+    companion object {
+        fun resolve(id: String?): AppFontChoice =
+            entries.firstOrNull { it.id == id } ?: SYSTEM
+    }
 }
 
 enum class ProphetIconKey(val label: String) {
@@ -211,6 +222,7 @@ class HomeThemePrefs(context: Context) {
 
     companion object {
         private const val KEY_ACTIVE_THEME = "active_theme_id"
+        private const val KEY_FONT_CHOICE = "app_font_choice"
         private const val KEY_FULLSCREEN_PREFIX = "fullscreen_"
         private const val KEY_PROPHET_SLOTS = "prophet_slots"
         private const val KEY_PROPHET_LINE_ART = "prophet_line_art"
@@ -223,6 +235,10 @@ class HomeThemePrefs(context: Context) {
     var activeThemeId: String
         get() = HomeThemeRegistry.resolve(prefs.getString(KEY_ACTIVE_THEME, HomeThemeRegistry.ID_CLASSIC)).id
         set(value) = prefs.edit().putString(KEY_ACTIVE_THEME, HomeThemeRegistry.resolve(value).id).apply()
+
+    var fontChoice: AppFontChoice
+        get() = AppFontChoice.resolve(prefs.getString(KEY_FONT_CHOICE, AppFontChoice.SYSTEM.id))
+        set(value) = prefs.edit().putString(KEY_FONT_CHOICE, value.id).apply()
 
     fun isFullscreen(theme: HomeThemeSpec): Boolean {
         val key = KEY_FULLSCREEN_PREFIX + theme.id

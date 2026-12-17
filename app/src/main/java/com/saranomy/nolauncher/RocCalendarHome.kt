@@ -540,7 +540,7 @@ private fun RocDayCell(
             if (isHoliday && !isToday && scheduleLoaded) {
                 Text(
                     text = "休",
-                    fontSize = 10.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     color = CalSubInk,
                     maxLines = 1,
@@ -549,7 +549,7 @@ private fun RocDayCell(
             } else if (isMakeup) {
                 Text(
                     text = "班",
-                    fontSize = 10.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     color = CalInk,
                     maxLines = 1,
@@ -563,7 +563,7 @@ private fun RocDayCell(
         if (badge.isNotEmpty()) {
             Text(
                 text = badge,
-                fontSize = 10.sp,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = CalInk,
                 maxLines = 1,
@@ -572,7 +572,7 @@ private fun RocDayCell(
                 modifier = Modifier.fillMaxWidth()
             )
         } else {
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(14.dp))
         }
     }
 }
@@ -681,7 +681,7 @@ private fun RocQuickDock(
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = app.label,
-                    fontSize = 13.sp,
+                    fontSize = 13.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = CalInk,
                     maxLines = 1,

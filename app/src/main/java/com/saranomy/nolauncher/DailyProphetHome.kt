@@ -242,10 +242,9 @@ private fun ProphetMasthead() {
         Spacer(Modifier.height(2.dp))
         Text(
             text = "THE DAILY PROPHET",
-            fontFamily = FontFamily.Serif,
-            fontSize = 29.sp,
+            fontSize = 26.sp,
             fontWeight = FontWeight.Bold,
-            letterSpacing = 1.6.sp,
+            letterSpacing = 1.2.sp,
             color = ProphetInk,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -336,8 +335,7 @@ private fun ProphetTimeSection(
             )
             Text(
                 text = edition,
-                fontFamily = FontFamily.Serif,
-                fontSize = 13.sp,
+                fontSize = 13.5.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 0.6.sp,
                 color = ProphetSubInk
@@ -368,8 +366,7 @@ private fun ProphetTimeSection(
                     ) {
                         Text(
                             text = timeText,
-                            fontFamily = FontFamily.Serif,
-                            fontSize = 38.sp,
+                            fontSize = 36.sp,
                             fontWeight = FontWeight.Bold,
                             color = ProphetInk,
                             maxLines = 1
@@ -384,8 +381,7 @@ private fun ProphetTimeSection(
                     ) {
                         Text(
                             text = timeText,
-                            fontFamily = FontFamily.Serif,
-                            fontSize = 44.sp,
+                            fontSize = 42.sp,
                             fontWeight = FontWeight.Bold,
                             color = ProphetInk,
                             textAlign = TextAlign.Center,
@@ -482,7 +478,6 @@ private fun DateDetailsColumn(
             Spacer(Modifier.width(6.dp))
             Text(
                 text = engDateText,
-                fontFamily = FontFamily.Serif,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
                 color = ProphetSubInk,
@@ -611,9 +606,9 @@ private fun ProphetAppTile(
         val spacious = maxHeight >= 115.dp
         val lineIconSize = if (spacious) 46.dp else 38.dp
         val appIconSize = if (spacious) 50.dp else 40.dp
-        val titleBaseSize = if (spacious) 19.sp else 16.sp
-        val titleMinSize = if (spacious) 14.sp else 12.5.sp
-        val subtitleSize = if (spacious) 14.sp else 12.5.sp
+        val titleBaseSize = if (spacious) 16.5.sp else 15.5.sp
+        val titleMinSize = if (spacious) 14.sp else 13.5.sp
+        val subtitleSize = if (spacious) 14.sp else 13.sp
 
         if (slot == null) {
             Column(
@@ -622,7 +617,6 @@ private fun ProphetAppTile(
             ) {
                 Text(
                     text = "+",
-                    fontFamily = FontFamily.Serif,
                     fontSize = 26.sp,
                     color = ProphetSubInk
                 )
@@ -726,7 +720,7 @@ private fun ProphetFooter(
         Spacer(Modifier.width(8.dp))
         Text(
             text = "第 ${BuildConfig.VERSION_CODE} 版 · $editionDeviceName",
-            fontSize = 13.5.sp,
+            fontSize = 14.sp,
             fontWeight = FontWeight.Medium,
             color = ProphetSubInk,
             textAlign = TextAlign.End,

@@ -5,7 +5,15 @@ All notable changes to `tbdavid2019/molauncher` will be documented in this file.
 
 ## 2026-12-17
 
-### Added
+### Added & Improved
+- **E-Ink 實機字級下限、字體選擇器與設計規範文件（`docs/EINK_DESIGN.md`、`AGENTS.md`、`Theme.kt`、`HomeTheme.kt`）**：
+  - 依 `momoBOOK（1264×1680 / 300dpi）` `/system/etc/fonts.xml` 實測結果建立 [docs/EINK_DESIGN.md](docs/EINK_DESIGN.md) 與 [AGENTS.md](AGENTS.md)：全面取消小於 `13sp` 的微字，消除 `#444444` 灰階抖動（全面改為 `#000000`／`#1A1A1A`），並禁止對繁體中文套用單字重 `NotoSerifCJK-Regular` 假斜／假粗體，僅於純英數報頭保留襯線體。
+  - 新增 SIL OFL 1.1 開源繁中與英數字型搭配：全介面英文／數字與時鐘統一改採 **JetBrains Mono（Regular/Medium/SemiBold/Bold）**，中文可於「主題設定」即時切換 **`系統黑體`**／**`jf open 粉圓 2.1`（圓體）**／**`芫荽 Iansui`（手寫翩翩風）**，並將主題 1／2 常用圖示卡片標題協調至 `16.sp–16.5.sp` 與全版級距一致（授權記錄於 [docs/THIRD_PARTY.md](docs/THIRD_PARTY.md)）。
+- **主題 1 常用應用擴充至 9 格 ＋ 主題 2 字級放大與頁尾全部 App 捷徑（`DashboardActivity.kt`、`DailyProphetHome.kt`、`AppItem.kt`、`WeatherPanel.kt`、`RocCalendarHome.kt`）**：
+  - 主題 1 常用應用上限從 6 格擴充至 9 格（3×3）；未綁定小工具時維持 `128dp` 卡片滿版呈現，若同時已綁定小工具且選擇超過 6 個，自動調整卡片高為 `104dp` 維持免捲動瀏覽；主題 3 底部快速啟動鎖定顯示前 6 個避免擠壓月曆。
+  - 抽出共用 `AutoFitSingleLineText` 自動縮字防截斷機制，將主題 2《預言家日報》App 格主字提升至 `19sp`、圖示放大至 `46–50dp`，並於頁尾「桌面設定」旁新增「全部 App」按鈕。
+  - 主題設定、魔法程式目錄、編輯格子、常用應用／小工具選擇器與待機背景圖庫全面改採 `EInkDialogFrame`（`2.dp` 黑框、純黑垂直捲軸、底部滑動提示，並將字體選單改為三欄並排精簡佈局，避免下方設定被捲動隱藏）。
+  - 待機背景圖庫對話框調整列表高度上限（`360dp -> 440dp`），解決第一列卡片副標邊緣裁切並通過實機 Bing 抓圖驗證。
 - **待機背景圖庫、`Bing` 每日圖與隨機抓圖擴充（`StandbyGallery.kt`、`momobook/standby_gallery/`、`fetch_standby_gallery.py`、`prepare_eink_standby.py`）**：
   - 將「哆啦A夢夕陽」與「探險活寶夕陽」裁除底部截圖黑條並轉為 `1264 × 1680` 16 階灰階 E-Ink PNG，納入 `momobook/standby_gallery/` 與桌面內建圖庫（`app/src/main/assets/standby/`）。
   - 擴充 `prepare_eink_standby.py` 支援 `--mode photo`（全滿裁切與 Floyd-Steinberg 16 階灰階抖動），並新增 `momobook/scripts/fetch_standby_gallery.py` 支援電腦端抓取 Bing 每日圖、Picsum 隨機圖與一鍵推送至 momoBOOK。

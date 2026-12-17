@@ -85,4 +85,11 @@ class HomeTheme888Test {
         assertEquals("飛路傳書", DailyProphetRules.defaultSubtitle("org.localsend.localsend_app", "LocalSend"))
         assertEquals(ProphetIconKey.COMPASS, DailyProphetRules.defaultIconKey("org.localsend.localsend_app", "LocalSend"))
     }
+
+    @Test fun fontChoiceResolvesSafelyWithSystemDefault() {
+        assertEquals(AppFontChoice.SYSTEM, AppFontChoice.resolve(null))
+        assertEquals(AppFontChoice.SYSTEM, AppFontChoice.resolve("unknown_font"))
+        assertEquals(AppFontChoice.HUNINN, AppFontChoice.resolve("huninn"))
+        assertEquals(AppFontChoice.IANSUI, AppFontChoice.resolve("iansui"))
+    }
 }

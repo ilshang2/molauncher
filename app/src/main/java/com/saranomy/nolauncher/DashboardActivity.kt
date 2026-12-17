@@ -119,6 +119,7 @@ class DashboardActivity : ComponentActivity() {
     private var editingProphetToken by mutableStateOf<String?>(null)
     private var favorites by mutableStateOf(emptyList<String>())
     private var activeThemeId by mutableStateOf(HomeThemeRegistry.ID_CLASSIC)
+    private var fontChoice by mutableStateOf(AppFontChoice.SYSTEM)
     private var fullscreenEnabled by mutableStateOf(false)
     private var prophetSlots by mutableStateOf(emptyList<String>())
     private var prophetUseLineArt by mutableStateOf(true)
@@ -178,6 +179,7 @@ class DashboardActivity : ComponentActivity() {
         grayscaleIcons = LauncherPrefs(this).grayscaleIcons
         favorites = prefs.getString("favorites", null)?.split("|")?.filter { it.isNotBlank() } ?: defaultFavorites
         activeThemeId = themePrefs.activeThemeId
+        fontChoice = themePrefs.fontChoice
         fullscreenEnabled = themePrefs.isFullscreen(HomeThemeRegistry.resolve(activeThemeId))
         prophetSlots = themePrefs.loadProphetSlots()
         prophetUseLineArt = themePrefs.prophetUseLineArt
@@ -202,7 +204,7 @@ class DashboardActivity : ComponentActivity() {
                 editingProphetToken = null
             }
         })
-        setContent { NoLauncherTheme(fullscreen = fullscreenEnabled) { Desk() } }
+        setContent { NoLauncherTheme(fullscreen = fullscreenEnabled, fontChoice = fontChoice) { Desk() } }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -640,10 +642,15 @@ class DashboardActivity : ComponentActivity() {
         if (showThemeSettings) {
             Theme888SettingsDialog(
                 activeTheme = activeTheme,
+                fontChoice = fontChoice,
                 fullscreenEnabled = fullscreenEnabled,
                 prophetUseLineArt = prophetUseLineArt,
                 prophetSlotCount = slotUiList.size,
                 onSelectTheme = ::selectTheme,
+                onSelectFontChoice = { choice ->
+                    fontChoice = choice
+                    themePrefs.fontChoice = choice
+                },
                 onToggleFullscreen = { enabled ->
                     fullscreenEnabled = enabled
                     themePrefs.setFullscreen(activeTheme.id, enabled)
@@ -805,7 +812,7 @@ class DashboardActivity : ComponentActivity() {
                         ) {
                             Text(
                                 rocBadge,
-                                fontSize = 13.sp,
+                                fontSize = 13.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = InkTheme.Ink,
                                 maxLines = 1,
@@ -988,76 +995,22 @@ class DashboardActivity : ComponentActivity() {
         val unresolvedSaved = remember(initialFavorites, chosen, installedPkgs, appsLoaded) {
             if (!appsLoaded) emptyList() else (initialFavorites + chosen).distinct().filter { it !in installedPkgs }
         }
-        AlertDialog(
+        val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+        EInkDialogFrame(
             onDismissRequest = { chooseApps = false },
-            containerColor = Color.White,
-            titleContentColor = InkTheme.Ink,
-            textContentColor = InkTheme.Ink,
             title = {
                 Column {
                     Text("常用應用（最多九個）", fontSize = 18.sp, fontWeight = FontWeight.Bold)
                     if (!appsLoaded) {
-                        Text("正在掃描已安裝應用程式…", fontSize = 12.sp, color = InkTheme.SubInk)
+                        Text("正在掃描已安裝應用程式…", fontSize = 14.sp, color = InkTheme.SubInk)
                     }
                 }
             },
-            text = {
-                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 430.dp)) {
-                    if (unresolvedSaved.isNotEmpty()) {
-                        item(key = "hdr_unresolved") {
-                            Text("已保留（目前未偵測到）", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = InkTheme.SubInk)
-                        }
-                        items(unresolvedSaved, key = { "u_$it" }) { pkg ->
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .toggleable(
-                                        value = pkg in chosen,
-                                        role = Role.Checkbox,
-                                        onValueChange = { yes -> if (!yes) chosen = chosen - pkg }
-                                    )
-                                    .padding(vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Checkbox(
-                                    checked = pkg in chosen,
-                                    onCheckedChange = null,
-                                    colors = CheckboxDefaults.colors(checkedColor = InkTheme.Ink, uncheckedColor = InkTheme.Ink, checkmarkColor = Color.White)
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Text(pkg, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = InkTheme.Ink)
-                            }
-                        }
-                    }
-                    items(apps, key = { it.packageName }) { app ->
-                        val isChecked = app.packageName in chosen
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .toggleable(
-                                    value = isChecked,
-                                    role = Role.Checkbox,
-                                    onValueChange = { yes ->
-                                        if (!yes) chosen = chosen - app.packageName
-                                        else if (chosen.size < maxClassicFavorites) chosen = chosen + app.packageName
-                                        else message("請先取消一個 App，再加入新的。")
-                                    }
-                                )
-                                .padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Checkbox(
-                                checked = isChecked,
-                                onCheckedChange = null,
-                                colors = CheckboxDefaults.colors(checkedColor = InkTheme.Ink, uncheckedColor = InkTheme.Ink, checkmarkColor = Color.White)
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(app.label, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = InkTheme.Ink)
-                        }
-                    }
-                }
-            },
-            confirmButton = {
+            footerHint = if (listState.canScrollForward) {
+                { Text("▼ 向下滑動查看更多 App", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Color.Black) }
+            } else null,
+            actions = {
+                SectionAction("取消") { chooseApps = false }
                 TextButton(
                     enabled = appsLoaded,
                     onClick = {
@@ -1073,32 +1026,100 @@ class DashboardActivity : ComponentActivity() {
                         color = if (appsLoaded) InkTheme.Ink else Color(0xFF888888)
                     )
                 }
-            },
-            dismissButton = { SectionAction("取消") { chooseApps = false } }
-        )
+            }
+        ) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 520.dp)
+                    .einkLazyListScrollbar(listState)
+                    .padding(end = 10.dp)
+            ) {
+                if (unresolvedSaved.isNotEmpty()) {
+                    item(key = "hdr_unresolved") {
+                        Text("已保留（目前未偵測到）", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = InkTheme.SubInk)
+                    }
+                    items(unresolvedSaved, key = { "u_$it" }) { pkg ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .toggleable(
+                                    value = pkg in chosen,
+                                    role = Role.Checkbox,
+                                    onValueChange = { yes -> if (!yes) chosen = chosen - pkg }
+                                )
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Checkbox(
+                                checked = pkg in chosen,
+                                onCheckedChange = null,
+                                colors = CheckboxDefaults.colors(checkedColor = InkTheme.Ink, uncheckedColor = InkTheme.Ink, checkmarkColor = Color.White)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(pkg, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = InkTheme.Ink)
+                        }
+                    }
+                }
+                items(apps, key = { it.packageName }) { app ->
+                    val isChecked = app.packageName in chosen
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .toggleable(
+                                value = isChecked,
+                                role = Role.Checkbox,
+                                onValueChange = { yes ->
+                                    if (!yes) chosen = chosen - app.packageName
+                                    else if (chosen.size < maxClassicFavorites) chosen = chosen + app.packageName
+                                    else message("請先取消一個 App，再加入新的。")
+                                }
+                            )
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = isChecked,
+                            onCheckedChange = null,
+                            colors = CheckboxDefaults.colors(checkedColor = InkTheme.Ink, uncheckedColor = InkTheme.Ink, checkmarkColor = Color.White)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(app.label, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = InkTheme.Ink)
+                    }
+                }
+            }
+        }
     }
 
     @Composable private fun WidgetPicker() {
         val providers = remember { deskWidget.providers() }
-        AlertDialog(
+        val scrollState = rememberScrollState()
+        EInkDialogFrame(
             onDismissRequest = { chooseWidget = false },
-            containerColor = Color.White,
-            titleContentColor = InkTheme.Ink,
-            textContentColor = InkTheme.Ink,
             title = { Text("選擇桌面小工具", fontSize = 18.sp, fontWeight = FontWeight.Bold) },
-            text = {
-                Column(Modifier.heightIn(max = 430.dp).verticalScroll(rememberScrollState())) {
-                    if (providers.isEmpty()) Text("目前沒有可用的桌面小工具。", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = InkTheme.SubInk)
-                    providers.forEachIndexed { idx, info ->
-                        if (idx > 0) HorizontalDivider(thickness = 1.dp, color = InkTheme.Divider)
-                        Column(Modifier.fillMaxWidth().clickable { bindWidget(info) }.padding(vertical = 12.dp)) {
-                            Text(deskWidget.appLabel(info), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = InkTheme.Ink)
-                            Text(deskWidget.widgetLabel(info), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = InkTheme.SubInk)
-                        }
+            footerHint = if (scrollState.canScrollForward) {
+                { Text("▼ 向下滑動查看更多小工具", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Color.Black) }
+            } else null,
+            actions = { SectionAction("關閉") { chooseWidget = false } }
+        ) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 520.dp)
+                    .einkVerticalScrollbar(scrollState)
+                    .verticalScroll(scrollState)
+                    .padding(end = 10.dp)
+            ) {
+                if (providers.isEmpty()) Text("目前沒有可用的桌面小工具。", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = InkTheme.SubInk)
+                providers.forEachIndexed { idx, info ->
+                    if (idx > 0) HorizontalDivider(thickness = 1.dp, color = InkTheme.Divider)
+                    Column(Modifier.fillMaxWidth().clickable { bindWidget(info) }.padding(vertical = 12.dp)) {
+                        Text(deskWidget.appLabel(info), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = InkTheme.Ink)
+                        Text(deskWidget.widgetLabel(info), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = InkTheme.SubInk)
                     }
                 }
-            },
-            confirmButton = { SectionAction("關閉") { chooseWidget = false } }
-        )
+            }
+        }
     }
 }

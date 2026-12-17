@@ -4,19 +4,158 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.graphics.Color as AndroidColor
+import android.graphics.Typeface as NativeTypeface
+import android.graphics.fonts.Font as NativeFont
+import android.graphics.fonts.FontFamily as NativeFontFamily
+import android.graphics.fonts.FontStyle as NativeFontStyle
 import android.os.Build
 import android.view.View
 import android.view.Window
 import android.view.WindowManager
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.Typeface
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+
+private val JetBrainsMonoFontFamily by lazy {
+    FontFamily(
+        Font(R.font.jetbrains_mono_regular, FontWeight.Normal),
+        Font(R.font.jetbrains_mono_medium, FontWeight.Medium),
+        Font(R.font.jetbrains_mono_semibold, FontWeight.SemiBold),
+        Font(R.font.jetbrains_mono_bold, FontWeight.Bold)
+    )
+}
+
+private fun bundledCjkFallbackFamily(resId: Int): FontFamily = FontFamily(
+    Font(resId, FontWeight.Normal),
+    Font(resId, FontWeight.Medium),
+    Font(resId, FontWeight.SemiBold),
+    Font(resId, FontWeight.Bold)
+)
+
+private val cachedCompositeFamilies = mutableMapOf<AppFontChoice, FontFamily>()
+
+/**
+ * Pairs crisp JetBrains Mono for Latin/digits with the selected CJK typeface.
+ * On API 29+, Typeface.CustomFallbackBuilder combines multi-weight JetBrains Mono
+ * with bundled SIL OFL CJK fonts before falling back to system fonts.
+ */
+fun resolveAppFontFamily(context: Context, choice: AppFontChoice): FontFamily {
+    cachedCompositeFamilies[choice]?.let { return it }
+    val resolved = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && choice != AppFontChoice.SYSTEM) {
+        val cjkResId = when (choice) {
+            AppFontChoice.HUNINN -> R.font.huninn
+            AppFontChoice.IANSUI -> R.font.iansui
+            AppFontChoice.SYSTEM -> 0
+        }
+        runCatching {
+            val res = context.resources
+            val monoBuilder = NativeFontFamily.Builder(
+                NativeFont.Builder(res, R.font.jetbrains_mono_regular)
+                    .setWeight(NativeFontStyle.FONT_WEIGHT_NORMAL)
+                    .setSlant(NativeFontStyle.FONT_SLANT_UPRIGHT)
+                    .build()
+            )
+                .addFont(
+                    NativeFont.Builder(res, R.font.jetbrains_mono_medium)
+                        .setWeight(NativeFontStyle.FONT_WEIGHT_MEDIUM)
+                        .setSlant(NativeFontStyle.FONT_SLANT_UPRIGHT)
+                        .build()
+                )
+                .addFont(
+                    NativeFont.Builder(res, R.font.jetbrains_mono_semibold)
+                        .setWeight(NativeFontStyle.FONT_WEIGHT_SEMI_BOLD)
+                        .setSlant(NativeFontStyle.FONT_SLANT_UPRIGHT)
+                        .build()
+                )
+                .addFont(
+                    NativeFont.Builder(res, R.font.jetbrains_mono_bold)
+                        .setWeight(NativeFontStyle.FONT_WEIGHT_BOLD)
+                        .setSlant(NativeFontStyle.FONT_SLANT_UPRIGHT)
+                        .build()
+                )
+            val cjkBuilder = NativeFontFamily.Builder(
+                NativeFont.Builder(res, cjkResId)
+                    .setWeight(NativeFontStyle.FONT_WEIGHT_NORMAL)
+                    .setSlant(NativeFontStyle.FONT_SLANT_UPRIGHT)
+                    .build()
+            )
+            val nativeTypeface = NativeTypeface.CustomFallbackBuilder(monoBuilder.build())
+                .addCustomFallback(cjkBuilder.build())
+                .setSystemFallback("sans-serif")
+                .build()
+            FontFamily(Typeface(nativeTypeface))
+        }.getOrElse {
+            bundledCjkFallbackFamily(cjkResId)
+        }
+    } else if (choice == AppFontChoice.SYSTEM) {
+        // Multi-weight JetBrains Mono handles Latin/digits and automatically falls back to system NotoSansCJK.
+        JetBrainsMonoFontFamily
+    } else {
+        val cjkResId = if (choice == AppFontChoice.HUNINN) R.font.huninn else R.font.iansui
+        bundledCjkFallbackFamily(cjkResId)
+    }
+    cachedCompositeFamilies[choice] = resolved
+    return resolved
+}
+
+private fun typographyWithFont(family: FontFamily): Typography {
+    val base = Typography()
+    return Typography(
+        displayLarge = base.displayLarge.copy(fontFamily = family),
+        displayMedium = base.displayMedium.copy(fontFamily = family),
+        displaySmall = base.displaySmall.copy(fontFamily = family),
+        headlineLarge = base.headlineLarge.copy(fontFamily = family),
+        headlineMedium = base.headlineMedium.copy(fontFamily = family),
+        headlineSmall = base.headlineSmall.copy(fontFamily = family),
+        titleLarge = base.titleLarge.copy(fontFamily = family),
+        titleMedium = base.titleMedium.copy(fontFamily = family),
+        titleSmall = base.titleSmall.copy(fontFamily = family),
+        bodyLarge = base.bodyLarge.copy(fontFamily = family),
+        bodyMedium = base.bodyMedium.copy(fontFamily = family),
+        bodySmall = base.bodySmall.copy(fontFamily = family),
+        labelLarge = base.labelLarge.copy(fontFamily = family),
+        labelMedium = base.labelMedium.copy(fontFamily = family),
+        labelSmall = base.labelSmall.copy(fontFamily = family)
+    )
+}
 
 private val EInkColorScheme = lightColorScheme(
     primary = Color.Black,
@@ -72,8 +211,10 @@ fun applySystemBarsMode(window: Window, view: View, fullscreen: Boolean) {
 @Composable
 fun NoLauncherTheme(
     fullscreen: Boolean = false,
+    fontChoice: AppFontChoice = AppFontChoice.SYSTEM,
     content: @Composable () -> Unit
 ) {
+    val context = LocalContext.current
     val view = LocalView.current
     if (!view.isInEditMode) {
         LaunchedEffect(view, fullscreen) {
@@ -82,8 +223,120 @@ fun NoLauncherTheme(
             }
         }
     }
+    val family = remember(context, fontChoice) { resolveAppFontFamily(context, fontChoice) }
+    val typography = remember(family) { typographyWithFont(family) }
     MaterialTheme(
         colorScheme = EInkColorScheme,
-        content = content
+        typography = typography
+    ) {
+        CompositionLocalProvider(LocalTextStyle provides LocalTextStyle.current.copy(fontFamily = family)) {
+            content()
+        }
+    }
+}
+
+/** Sharp high-contrast vertical scrollbar indicator drawn directly for E-Ink panels. */
+fun Modifier.einkVerticalScrollbar(state: ScrollState): Modifier = drawWithContent {
+    drawContent()
+    val maxScroll = state.maxValue
+    if (maxScroll <= 0 || size.height <= 0f) return@drawWithContent
+    val barWidth = 4.dp.toPx()
+    val x = (size.width - barWidth - 1.dp.toPx()).coerceAtLeast(0f)
+    val trackHeight = size.height
+    drawRect(
+        color = Color(0xFFDDDDDD),
+        topLeft = Offset(x, 0f),
+        size = Size(barWidth, trackHeight)
     )
+    val ratio = trackHeight / (trackHeight + maxScroll)
+    val thumbHeight = (trackHeight * ratio).coerceIn(28.dp.toPx(), trackHeight)
+    val thumbY = ((trackHeight - thumbHeight) * (state.value.toFloat() / maxScroll.toFloat()))
+        .coerceIn(0f, (trackHeight - thumbHeight).coerceAtLeast(0f))
+    drawRect(
+        color = Color.Black,
+        topLeft = Offset(x, thumbY),
+        size = Size(barWidth, thumbHeight)
+    )
+}
+
+/** High-contrast vertical scrollbar indicator for LazyColumn dialogs on E-Ink screens. */
+fun Modifier.einkLazyListScrollbar(state: LazyListState): Modifier = drawWithContent {
+    drawContent()
+    val info = state.layoutInfo
+    val total = info.totalItemsCount
+    val visible = info.visibleItemsInfo.size
+    if (total <= 0 || visible <= 0 || visible >= total && !state.canScrollForward && !state.canScrollBackward) {
+        return@drawWithContent
+    }
+    val barWidth = 4.dp.toPx()
+    val x = (size.width - barWidth - 1.dp.toPx()).coerceAtLeast(0f)
+    val trackHeight = size.height
+    drawRect(
+        color = Color(0xFFDDDDDD),
+        topLeft = Offset(x, 0f),
+        size = Size(barWidth, trackHeight)
+    )
+    val thumbHeight = (trackHeight * (visible.toFloat() / total.toFloat())).coerceIn(28.dp.toPx(), trackHeight)
+    val maxFirst = (total - visible).coerceAtLeast(1)
+    val progress = (state.firstVisibleItemIndex.toFloat() / maxFirst.toFloat()).coerceIn(0f, 1f)
+    val thumbY = ((trackHeight - thumbHeight) * progress).coerceIn(0f, (trackHeight - thumbHeight).coerceAtLeast(0f))
+    drawRect(
+        color = Color.Black,
+        topLeft = Offset(x, thumbY),
+        size = Size(barWidth, thumbHeight)
+    )
+}
+
+/** Framed crisp 2dp-bordered white E-Ink modal shell shared across launcher dialogs. */
+@Composable
+fun EInkDialogFrame(
+    onDismissRequest: () -> Unit,
+    title: @Composable () -> Unit,
+    footerHint: (@Composable () -> Unit)? = null,
+    actions: @Composable RowScope.() -> Unit,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Dialog(
+        onDismissRequest = onDismissRequest,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = Color.White,
+            contentColor = Color.Black,
+            border = BorderStroke(2.dp, Color.Black),
+            modifier = Modifier
+                .fillMaxWidth(0.92f)
+                .widthIn(max = 560.dp)
+                .heightIn(max = 780.dp)
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Box(modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 10.dp)) {
+                    title()
+                }
+                HorizontalDivider(thickness = 1.dp, color = Color.Black)
+                Column(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 12.dp),
+                    content = content
+                )
+                HorizontalDivider(thickness = 1.dp, color = Color(0xFFCCCCCC))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    if (footerHint != null) {
+                        Box(modifier = Modifier.weight(1f).padding(vertical = 8.dp)) {
+                            footerHint()
+                        }
+                    }
+                    actions()
+                }
+            }
+        }
+    }
 }

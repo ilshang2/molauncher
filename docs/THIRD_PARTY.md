@@ -8,6 +8,9 @@
 | AndroidX / Compose | 建置時由 Google Maven 取得，Apache 2.0；版本列於 `app/build.gradle` |
 | Kotlin | 建置時取得，Apache 2.0 |
 | JUnit 4 | 僅測試依賴，Eclipse Public License 1.0 |
+| jf open 粉圓 2.1 | [justfont/open-huninn-font](https://github.com/justfont/open-huninn-font)（`app/src/main/res/font/huninn.ttf`），**SIL Open Font License 1.1**；內建可選圓體字型 |
+| JetBrains Mono 2.304 | [JetBrains/JetBrainsMono](https://github.com/JetBrains/JetBrainsMono)（`app/src/main/res/font/jetbrains_mono_*.ttf`），**SIL Open Font License 1.1**；全介面英文字母與數字字型 |
+| 芫荽 Iansui 1.020 | [ButTaiwan/iansui](https://github.com/ButTaiwan/iansui)（`app/src/main/res/font/iansui.ttf`），**SIL Open Font License 1.1**；衍生自 Fontworks Klee One，內建可選手寫風字型 |
 | 天氣與地名資料 | [Open-Meteo](https://open-meteo.com/) 與 [GeoNames](https://www.geonames.org/)；資料與服務授權獨立於程式碼授權 |
 
 天氣服務目前使用 Open-Meteo 免費公開 API，其服務條款限非商業用途並設有請求量限制；程式碼的 Apache 2.0 授權不會解除這些服務限制。發布衍生版本或商用部署前，請查閱其最新[服務條款](https://open-meteo.com/en/terms)、[天氣 API 文件](https://open-meteo.com/en/docs)與[城市搜尋文件](https://open-meteo.com/en/docs/geocoding-api)，確認使用限制及資料署名要求。資料的 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 相關要求也獨立適用；溫度在畫面上取整數、天氣代碼轉為自行繪製圖示。
