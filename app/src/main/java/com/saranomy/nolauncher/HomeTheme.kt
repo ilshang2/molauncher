@@ -21,6 +21,7 @@ data class HomeThemeSpec(
 object HomeThemeRegistry {
     const val ID_CLASSIC = "classic"
     const val ID_DAILY_PROPHET = "daily_prophet"
+    const val ID_ROC_CALENDAR = "roc_calendar"
 
     val themes: List<HomeThemeSpec> = listOf(
         HomeThemeSpec(
@@ -36,6 +37,13 @@ object HomeThemeRegistry {
             title = "主題 2 · 預言家日報",
             subtitle = "全螢幕魔法報刊・大時鐘語錄・3×3 魔法程式目錄",
             defaultFullscreen = true
+        ),
+        HomeThemeSpec(
+            id = ID_ROC_CALENDAR,
+            order = 3,
+            title = "主題 3 · 中華民國辦公日曆",
+            subtitle = "政府國定假日／補班月曆・氣象・快速啟動列",
+            defaultFullscreen = false
         )
     )
 
@@ -123,7 +131,8 @@ object DailyProphetRules {
         date.format(DateTimeFormatter.ofPattern("MMM d", Locale.ENGLISH)).uppercase(Locale.ENGLISH)
 
     fun quoteFor(dayOfYear: Int, offset: Int): String {
-        val idx = (dayOfYear + offset).mod(QUOTES.size)
+        val size = QUOTES.size.toLong()
+        val idx = ((dayOfYear.toLong() + offset.toLong()).mod(size)).toInt()
         return QUOTES[idx]
     }
 
@@ -230,8 +239,8 @@ class HomeThemePrefs(context: Context) {
         set(value) = prefs.edit().putBoolean(KEY_PROPHET_LINE_ART, value).apply()
 
     var prophetQuoteOffset: Int
-        get() = prefs.getInt(KEY_PROPHET_QUOTE_OFFSET, 0)
-        set(value) = prefs.edit().putInt(KEY_PROPHET_QUOTE_OFFSET, value).apply()
+        get() = prefs.getInt(KEY_PROPHET_QUOTE_OFFSET, 0).mod(DailyProphetRules.QUOTES.size)
+        set(value) = prefs.edit().putInt(KEY_PROPHET_QUOTE_OFFSET, value.mod(DailyProphetRules.QUOTES.size)).apply()
 
     fun hasProphetSlots(): Boolean = prefs.contains(KEY_PROPHET_SLOTS)
 

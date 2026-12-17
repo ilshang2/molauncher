@@ -6,34 +6,54 @@ import org.junit.Test
 import java.time.LocalDate
 
 class HomeTheme888Test {
-    @Test fun registryResolvesClassicByDefaultAndSupportsProphet() {
+    @Test fun registryResolvesClassicByDefaultAndSupportsProphetAndRoc() {
         assertEquals(HomeThemeRegistry.ID_CLASSIC, HomeThemeRegistry.resolve(null).id)
         assertEquals(HomeThemeRegistry.ID_CLASSIC, HomeThemeRegistry.resolve("unknown").id)
+
         val prophet = HomeThemeRegistry.resolve(HomeThemeRegistry.ID_DAILY_PROPHET)
         assertEquals(2, prophet.order)
         assertTrue(prophet.defaultFullscreen)
+
+        val roc = HomeThemeRegistry.resolve(HomeThemeRegistry.ID_ROC_CALENDAR)
+        assertEquals(3, roc.order)
+        assertFalse(roc.defaultFullscreen)
+
         assertFalse(HomeThemeRegistry.resolve(HomeThemeRegistry.ID_CLASSIC).defaultFullscreen)
     }
 
     @Test fun seasonEditionCoversAllTwelveMonths() {
-        assertEquals("WINTER EDITION", DailyProphetRules.seasonEdition(12))
-        assertEquals("WINTER EDITION", DailyProphetRules.seasonEdition(1))
-        assertEquals("SPRING EDITION", DailyProphetRules.seasonEdition(3))
-        assertEquals("SUMMER EDITION", DailyProphetRules.seasonEdition(7))
-        assertEquals("AUTUMN EDITION", DailyProphetRules.seasonEdition(10))
+        val expected = mapOf(
+            1 to "WINTER EDITION",
+            2 to "WINTER EDITION",
+            3 to "SPRING EDITION",
+            4 to "SPRING EDITION",
+            5 to "SPRING EDITION",
+            6 to "SUMMER EDITION",
+            7 to "SUMMER EDITION",
+            8 to "SUMMER EDITION",
+            9 to "AUTUMN EDITION",
+            10 to "AUTUMN EDITION",
+            11 to "AUTUMN EDITION",
+            12 to "WINTER EDITION"
+        )
+        for ((month, label) in expected) {
+            assertEquals("Month $month", label, DailyProphetRules.seasonEdition(month))
+        }
     }
 
     @Test fun englishMonthDayFormatsInUppercase() {
         assertEquals("DEC 14", DailyProphetRules.englishMonthDay(LocalDate.of(2026, 12, 14)))
     }
 
-    @Test fun quoteCyclesSafelyAcrossPositiveAndNegativeOffsets() {
+    @Test fun quoteCyclesSafelyAcrossPositiveNegativeAndIntExtremes() {
         val first = DailyProphetRules.quoteFor(1, 0)
         val next = DailyProphetRules.quoteFor(1, 1)
         val wrapped = DailyProphetRules.quoteFor(1, DailyProphetRules.QUOTES.size)
         assertNotEquals(first, next)
         assertEquals(first, wrapped)
         assertTrue(DailyProphetRules.quoteFor(0, -1).isNotBlank())
+        assertTrue(DailyProphetRules.quoteFor(365, Int.MAX_VALUE).isNotBlank())
+        assertTrue(DailyProphetRules.quoteFor(1, Int.MIN_VALUE).isNotBlank())
     }
 
     @Test fun initialSlotsRespectInstalledLimitNineAndKeepClassicOrderFirst() {

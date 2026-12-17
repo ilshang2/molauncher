@@ -11,9 +11,12 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,6 +24,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -35,8 +41,10 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -68,25 +76,36 @@ fun DailyProphetHome(
     batteryCharging: Boolean,
     wifiConnected: Boolean,
     quoteOffset: Int,
+    rocStatus: String,
     slots: List<ProphetSlotUi>,
     useLineArt: Boolean,
     editionDeviceName: String,
     onOpenDateSettings: () -> Unit,
     onCycleQuote: () -> Unit,
     onSlotClick: (ProphetSlotUi) -> Unit,
-    onSlotLongClick: (Int, ProphetSlotUi) -> Unit,
+    onSlotLongClick: (ProphetSlotUi) -> Unit,
     onEmptySlotClick: () -> Unit,
     onOpenThemeSettings: () -> Unit
 ) {
     Surface(color = Color.White, modifier = Modifier.fillMaxSize()) {
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.displayCutout)
                 .padding(horizontal = 10.dp, vertical = 10.dp)
                 .drawNewspaperFrame()
                 .padding(horizontal = 14.dp, vertical = 10.dp)
         ) {
-            Column(modifier = Modifier.fillMaxSize()) {
+            val fontScale = LocalDensity.current.fontScale
+            val compactVertical = maxHeight < (580.dp * fontScale.coerceAtLeast(1f))
+
+            Column(
+                modifier = if (compactVertical) {
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                } else {
+                    Modifier.fillMaxSize()
+                }
+            ) {
                 ProphetStatusStrip(
                     batteryPct = batteryPct,
                     batteryCharging = batteryCharging,
@@ -103,6 +122,7 @@ fun DailyProphetHome(
                 ProphetTimeSection(
                     now = now,
                     quoteOffset = quoteOffset,
+                    rocStatus = rocStatus,
                     onOpenDateSettings = onOpenDateSettings,
                     onCycleQuote = onCycleQuote
                 )
@@ -114,10 +134,11 @@ fun DailyProphetHome(
                 ProphetAppGrid(
                     slots = slots,
                     useLineArt = useLineArt,
+                    compactVertical = compactVertical,
                     onSlotClick = onSlotClick,
                     onSlotLongClick = onSlotLongClick,
                     onEmptySlotClick = onEmptySlotClick,
-                    modifier = Modifier.weight(1f)
+                    modifier = if (compactVertical) Modifier.fillMaxWidth() else Modifier.weight(1f)
                 )
 
                 Spacer(Modifier.height(8.dp))
@@ -136,14 +157,12 @@ private fun Modifier.drawNewspaperFrame(): Modifier = drawBehind {
     val innerStroke = 1.8.dp.toPx()
     val cornerSize = 10.dp.toPx()
 
-    // Outer thin border
     drawRect(
         color = ProphetInk,
         topLeft = Offset.Zero,
         size = size,
         style = androidx.compose.ui.graphics.drawscope.Stroke(width = outerStroke)
     )
-    // Inner thick border
     drawRect(
         color = ProphetInk,
         topLeft = Offset(innerOffset, innerOffset),
@@ -153,7 +172,6 @@ private fun Modifier.drawNewspaperFrame(): Modifier = drawBehind {
         ),
         style = androidx.compose.ui.graphics.drawscope.Stroke(width = innerStroke)
     )
-    // Four newspaper corner ornaments
     val cStroke = 1.dp.toPx()
     val cPad = innerOffset + 3.dp.toPx()
     val corners = listOf(
@@ -194,7 +212,7 @@ private fun ProphetStatusStrip(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
-        val netLabel = if (wifiConnected) "Wi-Fi" else "離線"
+        val netLabel = if (wifiConnected) "Wi-Fi" else "無 Wi-Fi"
         val pctLabel = if (batteryPct >= 0) "$batteryPct%" else "--%"
         val chargePrefix = if (batteryCharging) "⚡" else ""
         Text(
@@ -277,6 +295,7 @@ private fun ProphetDoubleRule() {
 private fun ProphetTimeSection(
     now: ZonedDateTime,
     quoteOffset: Int,
+    rocStatus: String,
     onOpenDateSettings: () -> Unit,
     onCycleQuote: () -> Unit
 ) {
@@ -296,6 +315,8 @@ private fun ProphetTimeSection(
     val quote = remember(now.dayOfYear, quoteOffset) {
         DailyProphetRules.quoteFor(now.dayOfYear, quoteOffset)
     }
+    val rocYearText = "民國${RocCalendarRules.rocYear(now.year)}年"
+    val holidayLine = if (rocStatus.isNotEmpty()) "$rocYearText · $rocStatus" else rocYearText
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -331,67 +352,61 @@ private fun ProphetTimeSection(
                 .border(1.2.dp, ProphetInk)
                 .padding(horizontal = 12.dp, vertical = 10.dp)
         ) {
-            Row(
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
                         onClick = onOpenDateSettings
-                    ),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = timeText,
-                    fontFamily = FontFamily.Serif,
-                    fontSize = 46.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = ProphetInk,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    modifier = Modifier.weight(0.45f)
-                )
-                Box(
-                    modifier = Modifier
-                        .padding(horizontal = 10.dp)
-                        .width(1.dp)
-                        .height(50.dp)
-                        .background(Color(0xFF777777))
-                )
-                Column(
-                    modifier = Modifier.weight(0.55f),
-                    horizontalAlignment = Alignment.End
-                ) {
-                    Text(
-                        text = dateText,
-                        fontFamily = FontFamily.Serif,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = ProphetInk,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
                     )
-                    Spacer(Modifier.height(4.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+            ) {
+                val stackTime = maxWidth < 330.dp || LocalDensity.current.fontScale > 1.35f
+                if (stackTime) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = timeText,
+                            fontFamily = FontFamily.Serif,
+                            fontSize = 38.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = ProphetInk,
+                            maxLines = 1
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        DateDetailsColumn(dateText, weekdayText, engDateText, holidayLine, Alignment.CenterHorizontally)
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = timeText,
+                            fontFamily = FontFamily.Serif,
+                            fontSize = 44.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = ProphetInk,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            modifier = Modifier.weight(0.45f)
+                        )
                         Box(
                             modifier = Modifier
-                                .border(1.dp, ProphetSubInk)
-                                .padding(horizontal = 6.dp, vertical = 1.dp)
-                        ) {
-                            Text(
-                                text = weekdayText,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = ProphetInk
-                            )
-                        }
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = engDateText,
-                            fontFamily = FontFamily.Serif,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = ProphetSubInk
+                                .padding(horizontal = 10.dp)
+                                .width(1.dp)
+                                .height(54.dp)
+                                .background(Color(0xFF777777))
+                        )
+                        DateDetailsColumn(
+                            dateText,
+                            weekdayText,
+                            engDateText,
+                            holidayLine,
+                            Alignment.End,
+                            modifier = Modifier.weight(0.55f)
                         )
                     }
                 }
@@ -408,7 +423,8 @@ private fun ProphetTimeSection(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
                         onClick = onCycleQuote
-                    ),
+                    )
+                    .semantics { contentDescription = "切換今日語錄" },
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
@@ -425,6 +441,63 @@ private fun ProphetTimeSection(
                 ProphetRefreshIcon(modifier = Modifier.size(14.dp), tint = ProphetSubInk)
             }
         }
+    }
+}
+
+@Composable
+private fun DateDetailsColumn(
+    dateText: String,
+    weekdayText: String,
+    engDateText: String,
+    holidayLine: String,
+    alignment: Alignment.Horizontal,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = alignment
+    ) {
+        Text(
+            text = dateText,
+            fontFamily = FontFamily.Serif,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold,
+            color = ProphetInk,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(Modifier.height(4.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .border(1.dp, ProphetSubInk)
+                    .padding(horizontal = 6.dp, vertical = 1.dp)
+            ) {
+                Text(
+                    text = weekdayText,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = ProphetInk
+                )
+            }
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = engDateText,
+                fontFamily = FontFamily.Serif,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                color = ProphetSubInk
+            )
+        }
+        Spacer(Modifier.height(3.dp))
+        Text(
+            text = holidayLine,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+            color = ProphetSubInk,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -468,8 +541,9 @@ private fun ProphetAppsSectionHeader() {
 private fun ProphetAppGrid(
     slots: List<ProphetSlotUi>,
     useLineArt: Boolean,
+    compactVertical: Boolean,
     onSlotClick: (ProphetSlotUi) -> Unit,
-    onSlotLongClick: (Int, ProphetSlotUi) -> Unit,
+    onSlotLongClick: (ProphetSlotUi) -> Unit,
     onEmptySlotClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -479,9 +553,11 @@ private fun ProphetAppGrid(
     ) {
         for (rowIdx in 0 until 3) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
+                modifier = if (compactVertical) {
+                    Modifier.fillMaxWidth().height(94.dp)
+                } else {
+                    Modifier.fillMaxWidth().weight(1f)
+                },
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 for (colIdx in 0 until 3) {
@@ -494,7 +570,7 @@ private fun ProphetAppGrid(
                             if (slot != null) onSlotClick(slot) else onEmptySlotClick()
                         },
                         onLongClick = {
-                            if (slot != null) onSlotLongClick(slotIdx, slot) else onEmptySlotClick()
+                            if (slot != null) onSlotLongClick(slot) else onEmptySlotClick()
                         },
                         modifier = Modifier
                             .weight(1f)

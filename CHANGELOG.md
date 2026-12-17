@@ -16,8 +16,17 @@ All notable changes to `tbdavid2019/molauncher` will be documented in this file.
   - 3×3 魔法程式目錄九宮格：支援最多 9 個已安裝 App 或內建捷徑（`全部 App`、`888theme`、`時間設定`），內建 16 款單色線條向量圖示與常見套件副標題對照，亦可切換為原 App 灰階圖示；長按格子可排序與自訂名稱、副標題及圖示。
 - **全螢幕沉浸式系統列切換（`Theme.kt`、`DashboardActivity.kt`）**：
   - 新增 `applySystemBarsMode`，支援依主題各自設定是否隱藏上方系統時間列與底部導覽條（主題 2 預設開啟、主題 1 預設關閉；隱藏時從頂端下滑可暫時呼出系統狀態列）。
-- **單元測試（`HomeTheme888Test.kt`）**：
-  - 補齊主題解析、季節標籤、語錄輪替、9 格初始配置與預設圖示／副標題對應測試，並通過 `:app:testDebugUnitTest` 與 `:app:assembleDebug` 驗證。
+- **主題 3 · 中華民國辦公日曆 & 政府假日串接（`RocCalendar.kt`、`RocCalendarHome.kt`）**：
+  - 串接 `ruyut/TaiwanCalendar` JSON API（並以新北市政府開放資料 OpenAPI `data.ntpc.gov.tw` 作為官方備援），按年份本地快取 30 天，離線亦可讀取完整國定假日、例假日與補班日資料。
+  - 在「主題 1 經典首頁」與「主題 2 預言家日報」同步顯示當日休假／補班或下一國定假日倒數。
+  - 新增「主題 3 · 中華民國辦公日曆」首頁版面：民國年份月曆格線、休假／補班標註、當月節日摘要、即時氣象面板與底部常用 App 快速啟動列。
+- **天氣備援機制與共用網路層（`NetworkUtil.kt`、`Weather.kt`、`WeatherPanel.kt`）**：
+  - `WeatherRepository` 維持 `Open-Meteo` 為主，當主服務失敗或逾時時自動切換至 `wttr.in` 備援（含修正 WWO 雨／雨夾雪代碼對應與觀測時間新鮮度檢查），並透過 Activity 層級 `WeatherCoordinator` 避免分鐘跳動或切換主題中斷請求。
+  - 新增 `NetworkUtil` 限制 HTTP 總逾時與回應大小上限（1 MiB），並以純 Kotlin `MiniJson` 進行可測性解析。
+- **Code Review 穩定性修復（P0／P1）**：
+  - 修復應用清單尚未掃描完成時開啟選擇器可能誤刪已存捷徑的問題（載入完成前停用儲存並保留未解析套件）；改以 token 配對重排九宮格；新增 `displayCutout` 與短／窄螢幕響應式捲動保護；確保行事曆與應用掃描採單一最新請求不阻塞主執行緒，並於 Activity 重建時保留對話框與編輯草稿。
+- **單元測試（`HomeTheme888Test.kt`、`WeatherRulesTest.kt`、`RocCalendarRulesTest.kt`）**：
+  - 補齊主題解析、季節標籤、語錄輪替、9 格初始配置、預設圖示／副標題對應、`wttr.in`／`Open-Meteo` 原始 JSON 解析與觀測時間測試，以及 `TaiwanCalendar`／政府開放資料補假與補班解析測試（共 27 項測試全數通過 `:app:testDebugUnitTest` 並完成 `:app:assembleDebug`）。
 
 ## 2026-12-13
 

@@ -36,65 +36,119 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 @Composable
-fun WeatherPanel(now: ZonedDateTime, refreshToken: Int, modifier: Modifier = Modifier) {
+fun WeatherPanel(
+    now: ZonedDateTime,
+    coordinator: WeatherCoordinator,
+    repository: WeatherRepository,
+    modifier: Modifier = Modifier
+) {
     val context = LocalContext.current
-    val repository = remember { WeatherRepository(context.applicationContext) }
-    var city by remember { mutableStateOf(repository.city()) }
-    var data by remember(city.key) { mutableStateOf(repository.cached(city)) }
-    var failed by remember(city.key) { mutableStateOf(false) }
-    var loading by remember(city.key) { mutableStateOf(false) }
+    val city = coordinator.city
+    val data = coordinator.forecast
+    val loading = coordinator.loading
+    val failed = coordinator.failed
     var choosing by remember { mutableStateOf(false) }
-    val attempts = remember { mutableMapOf<String, Long>() }
-    var handledRefresh by remember { mutableIntStateOf(refreshToken) }
     val time = now.toInstant().toEpochMilli()
-    // The parent only advances its clock while visible. No worker, alarm, GPS,
-    // or background refresh; minute ticks normally just check the local cache.
-    LaunchedEffect(city.key, time / 60_000, refreshToken) {
-        val force = refreshToken != handledRefresh
-        handledRefresh = refreshToken
-        val actualNow = System.currentTimeMillis()
-        if (WeatherRules.shouldFetch(data, city, actualNow, attempts[city.key] ?: 0L, force)) {
-            attempts[city.key] = actualNow
-            loading = true
-            try {
-                data = withContext(Dispatchers.IO) { repository.forecast(city) }
-                failed = false
-            } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { failed = true }
-            finally { loading = false }
-        }
+
+    LaunchedEffect(city.key, time / 60_000) {
+        coordinator.refreshIfNeeded(force = false)
     }
+
     val today = data?.takeIf { WeatherRules.usable(it, city, time) }
     Column(modifier, verticalArrangement = Arrangement.Center) {
-        Text(city.name + " ▾", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = Color(0xFF1A1A1A), maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth().clickable { choosing = true }.semantics { contentDescription = "設定天氣城市：${city.name}" })
+        Text(
+            city.name + " ▾",
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium,
+            color = Color(0xFF1A1A1A),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { choosing = true }
+                .semantics { contentDescription = "設定天氣城市：${city.name}" }
+        )
         if (today != null) {
             val kind = WeatherRules.kind(today.code)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 2.dp)) {
-                WeatherIcon(kind, Modifier.size(32.dp))
-                Text("${today.temp.roundToInt()}°C", fontSize = 27.sp, fontWeight = FontWeight.Bold, color = Color.Black)
-                Text(kind.label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.Black, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.padding(vertical = 2.dp)
+            ) {
+                WeatherIcon(kind, Modifier.size(30.dp))
+                Text(
+                    "${today.temp.roundToInt()}°C",
+                    fontSize = 25.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.Black,
+                    maxLines = 1
+                )
+                Text(
+                    kind.label,
+                    fontSize = 14.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.Black,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
             }
-        } else Text(if (loading) "讀取天氣…" else "天氣暫無資料", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.Black, modifier = Modifier.padding(vertical = 4.dp))
-        val stale = today != null && (failed || time - today.fetchedAt >= WeatherRules.CACHE_MS)
-        val updated = today?.let { Instant.ofEpochMilli(it.fetchedAt).atZone(now.zone).format(DateTimeFormatter.ofPattern("HH:mm")) }
-        val range = today?.let { "${it.low.roundToInt()}–${it.high.roundToInt()}°" }
-        val label = when {
-            today != null && stale -> "$range · 快取 $updated"
-            today != null -> "$range · 現在天氣 $updated"
-            failed -> "更新失敗，稍後重試"
-            else -> "現在天氣"
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("$label · ", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color(0xFF1A1A1A), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-            Text("Open-Meteo", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color(0xFF1A1A1A), maxLines = 1,
-                modifier = Modifier.clickable { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://open-meteo.com/"))) } })
+            val obsTime = today.observedAt ?: today.fetchedAt
+            val updated = Instant.ofEpochMilli(obsTime).atZone(now.zone)
+                .format(DateTimeFormatter.ofPattern("HH:mm"))
+            val range = "${today.low.roundToInt()}–${today.high.roundToInt()}°"
+            val stale = failed || WeatherRules.isObservationStale(today, city, time)
+            val statusLine = if (stale) "$range · 舊觀測 $updated" else "$range · 現在 $updated"
+            Text(
+                text = statusLine,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                color = Color(0xFF1A1A1A),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            val sourceUrl = if (today.source == WeatherForecast.SOURCE_WTTR) "https://wttr.in/" else "https://open-meteo.com/"
+            Text(
+                text = if (coordinator.throttledNotice) "剛更新過 · ${today.source}" else today.source,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+                color = Color(0xFF444444),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.clickable {
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(sourceUrl))) }
+                }
+            )
+        } else {
+            Text(
+                text = if (loading) "讀取天氣…" else "天氣暫無資料",
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Color.Black,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(vertical = 4.dp)
+            )
+            Text(
+                text = when {
+                    loading -> "同步氣象資料中"
+                    failed -> "更新失敗，點擊重試"
+                    else -> "點擊此處查詢天氣"
+                },
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                color = Color(0xFF1A1A1A),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.clickable { coordinator.refreshIfNeeded(force = true) }
+            )
         }
     }
-    if (choosing) WeatherCityPicker(repository, city, onDismiss = { choosing = false }) { selected ->
-        repository.saveCity(selected)
-        city = selected
-        choosing = false
+    if (choosing) {
+        WeatherCityPicker(repository, city, onDismiss = { choosing = false }) { selected ->
+            coordinator.selectCity(selected)
+            choosing = false
+        }
     }
 }
 
@@ -105,36 +159,57 @@ private fun WeatherCityPicker(repository: WeatherRepository, selected: WeatherCi
     var searching by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
-    AlertDialog(onDismissRequest = onDismiss, containerColor = Color.White, titleContentColor = Color(0xFF111111), textContentColor = Color(0xFF111111), title = { Text("天氣城市", fontSize = 18.sp, fontWeight = FontWeight.SemiBold) }, text = {
-        Column(Modifier.heightIn(max = 430.dp).verticalScroll(rememberScrollState())) {
-            Text("目前：${selected.name}。點選城市即可儲存。", fontSize = 14.sp)
-            Row {
-                WeatherCity.QUICK.forEach { city -> TextButton(onClick = { onSelect(city) }) { Text(city.name, color = Color.Black) } }
-            }
-            OutlinedTextField(query, onValueChange = { query = it; results = emptyList(); message = "" }, label = { Text("搜尋城市（中文或英文）") },
-                singleLine = true, enabled = !searching, modifier = Modifier.fillMaxWidth())
-            TextButton(enabled = query.trim().length >= 2 && !searching, onClick = {
-                searching = true
-                message = ""
-                scope.launch {
-                    try {
-                        results = withContext(Dispatchers.IO) { repository.search(query) }
-                        if (results.isEmpty()) message = "找不到城市，請嘗試英文名稱。"
-                    } catch (e: CancellationException) { throw e }
-                    catch (_: Exception) { message = "搜尋失敗，請檢查網路後再試。" }
-                    finally { searching = false }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Color.White,
+        titleContentColor = Color(0xFF111111),
+        textContentColor = Color(0xFF111111),
+        title = { Text("天氣城市", fontSize = 18.sp, fontWeight = FontWeight.SemiBold) },
+        text = {
+            Column(Modifier.heightIn(max = 430.dp).verticalScroll(rememberScrollState())) {
+                Text("目前：${selected.name}。點選城市即可儲存。", fontSize = 14.sp)
+                Row {
+                    WeatherCity.QUICK.forEach { city -> TextButton(onClick = { onSelect(city) }) { Text(city.name, color = Color.Black) } }
                 }
-            }) { Text(if (searching) "搜尋中…" else "搜尋", color = Color.Black) }
-            if (message.isNotEmpty()) Text(message, fontSize = 14.sp)
-            results.forEach { city ->
-                Column(Modifier.fillMaxWidth().clickable { onSelect(city) }.padding(vertical = 10.dp)) {
-                    Text(city.name, fontSize = 17.sp)
-                    Text(city.region, fontSize = 12.sp, color = Color.DarkGray)
+                OutlinedTextField(
+                    query,
+                    onValueChange = { query = it; results = emptyList(); message = "" },
+                    label = { Text("搜尋城市（中文或英文）") },
+                    singleLine = true,
+                    enabled = !searching,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                TextButton(
+                    enabled = query.trim().length >= 2 && !searching,
+                    onClick = {
+                        searching = true
+                        message = ""
+                        scope.launch {
+                            try {
+                                results = withContext(Dispatchers.IO) { repository.search(query) }
+                                if (results.isEmpty()) message = "找不到城市，請嘗試英文名稱。"
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                message = "搜尋失敗，請檢查網路後再試。"
+                            } finally {
+                                searching = false
+                            }
+                        }
+                    }
+                ) { Text(if (searching) "搜尋中…" else "搜尋", color = Color.Black) }
+                if (message.isNotEmpty()) Text(message, fontSize = 14.sp)
+                results.forEach { city ->
+                    Column(Modifier.fillMaxWidth().clickable { onSelect(city) }.padding(vertical = 10.dp)) {
+                        Text(city.name, fontSize = 17.sp)
+                        Text(city.region, fontSize = 12.sp, color = Color.DarkGray)
+                    }
                 }
+                Text("顯示所選城市的目前天氣與當日高低溫。資料：Open-Meteo（wttr.in 自動備援）；城市：GeoNames。", fontSize = 12.sp, color = Color.DarkGray)
             }
-            Text("顯示所選城市的目前天氣與當日高低溫。資料：Open-Meteo；城市：GeoNames。", fontSize = 12.sp, color = Color.DarkGray)
-        }
-    }, confirmButton = { TextButton(onClick = onDismiss) { Text("關閉", color = Color.Black) } })
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("關閉", color = Color.Black) } }
+    )
 }
 
 /** Small monochrome vector symbols, drawn locally for the e-ink screen. */
@@ -144,38 +219,52 @@ private fun WeatherIcon(kind: WeatherKind, modifier: Modifier = Modifier) {
         val s = size.minDimension
         val stroke = s * .075f
         fun point(x: Float, y: Float) = Offset(x * s, y * s)
-        fun line(x1: Float, y1: Float, x2: Float, y2: Float) = drawLine(Color.Black, point(x1,y1), point(x2,y2), stroke, StrokeCap.Round)
+        fun line(x1: Float, y1: Float, x2: Float, y2: Float) = drawLine(Color.Black, point(x1, y1), point(x2, y2), stroke, StrokeCap.Round)
         fun sun(cx: Float, cy: Float, r: Float) {
-            drawCircle(Color.Black, s * r, point(cx,cy), style = Stroke(stroke))
-            repeat(8) { i -> val a = i * Math.PI / 4
-                line(cx + cos(a).toFloat() * r * 1.5f, cy + sin(a).toFloat() * r * 1.5f,
-                    cx + cos(a).toFloat() * r * 1.9f, cy + sin(a).toFloat() * r * 1.9f)
+            drawCircle(Color.Black, s * r, point(cx, cy), style = Stroke(stroke))
+            repeat(8) { i ->
+                val a = i * Math.PI / 4
+                line(
+                    cx + cos(a).toFloat() * r * 1.5f,
+                    cy + sin(a).toFloat() * r * 1.5f,
+                    cx + cos(a).toFloat() * r * 1.9f,
+                    cy + sin(a).toFloat() * r * 1.9f
+                )
             }
         }
         fun cloud() {
             val p = Path().apply {
-                moveTo(s*.22f,s*.67f)
-                cubicTo(s*.02f,s*.67f,s*.02f,s*.35f,s*.25f,s*.36f)
-                cubicTo(s*.3f,s*.1f,s*.66f,s*.1f,s*.73f,s*.37f)
-                cubicTo(s*.98f,s*.32f,s*1.02f,s*.67f,s*.8f,s*.67f)
+                moveTo(s * .22f, s * .67f)
+                cubicTo(s * .02f, s * .67f, s * .02f, s * .35f, s * .25f, s * .36f)
+                cubicTo(s * .3f, s * .1f, s * .66f, s * .1f, s * .73f, s * .37f)
+                cubicTo(s * .98f, s * .32f, s * 1.02f, s * .67f, s * .8f, s * .67f)
                 close()
             }
             drawPath(p, Color.White)
             drawPath(p, Color.Black, style = Stroke(stroke))
         }
         when (kind) {
-            WeatherKind.SUN -> sun(.5f,.5f,.22f)
-            WeatherKind.PARTLY_CLOUDY -> { sun(.28f,.26f,.13f); cloud() }
-            WeatherKind.FOG -> { cloud(); line(.14f,.78f,.86f,.78f); line(.24f,.91f,.76f,.91f) }
+            WeatherKind.SUN -> sun(.5f, .5f, .22f)
+            WeatherKind.PARTLY_CLOUDY -> { sun(.28f, .26f, .13f); cloud() }
+            WeatherKind.FOG -> { cloud(); line(.14f, .78f, .86f, .78f); line(.24f, .91f, .76f, .91f) }
             WeatherKind.RAIN, WeatherKind.DRIZZLE, WeatherKind.FREEZING_RAIN -> {
-                cloud(); for (x in listOf(.3f,.53f,.76f)) line(x,.77f,x-.06f,.93f)
+                cloud(); for (x in listOf(.3f, .53f, .76f)) line(x, .77f, x - .06f, .93f)
             }
-            WeatherKind.SNOW -> { cloud(); for (x in listOf(.3f,.7f)) {
-                line(x,.77f,x,.97f); line(x-.08f,.82f,x+.08f,.92f); line(x-.08f,.92f,x+.08f,.82f)
-            } }
-            WeatherKind.THUNDER -> { cloud(); line(.56f,.7f,.4f,.85f); line(.4f,.85f,.58f,.85f); line(.58f,.85f,.44f,.99f) }
+            WeatherKind.SLEET -> {
+                cloud()
+                line(.32f, .76f, .27f, .92f)
+                line(.53f, .76f, .53f, .94f); line(.46f, .85f, .60f, .85f)
+                line(.74f, .76f, .69f, .92f)
+            }
+            WeatherKind.SNOW -> {
+                cloud()
+                for (x in listOf(.3f, .7f)) {
+                    line(x, .77f, x, .97f); line(x - .08f, .82f, x + .08f, .92f); line(x - .08f, .92f, x + .08f, .82f)
+                }
+            }
+            WeatherKind.THUNDER -> { cloud(); line(.56f, .7f, .4f, .85f); line(.4f, .85f, .58f, .85f); line(.58f, .85f, .44f, .99f) }
             WeatherKind.CLOUD -> cloud()
-            WeatherKind.UNKNOWN -> { drawCircle(Color.Black, s*.34f, point(.5f,.5f), style=Stroke(stroke)); line(.28f,.5f,.72f,.5f) }
+            WeatherKind.UNKNOWN -> { drawCircle(Color.Black, s * .34f, point(.5f, .5f), style = Stroke(stroke)); line(.28f, .5f, .72f, .5f) }
         }
     }
 }

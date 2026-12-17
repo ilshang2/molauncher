@@ -17,14 +17,19 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -96,15 +101,19 @@ class DashboardActivity : ComponentActivity() {
     private val deskWidget by lazy { DeskWidget(this) }
     private val prefs by lazy { getSharedPreferences("dashboard", MODE_PRIVATE) }
     private val themePrefs by lazy { HomeThemePrefs(this) }
+    private val rocCalendarRepo by lazy { RocCalendarRepository(this) }
+    private val weatherRepository by lazy { WeatherRepository(this) }
+    private val weatherCoordinator by lazy { WeatherCoordinator(weatherRepository, scope) }
     private var now by mutableStateOf(ZonedDateTime.now())
     private var apps by mutableStateOf(emptyList<DeskApp>())
+    private var appsLoaded by mutableStateOf(false)
     private var widgetId by mutableIntStateOf(-1)
     private var pendingProvider by mutableStateOf<ComponentName?>(null)
     private var chooseApps by mutableStateOf(false)
     private var chooseWidget by mutableStateOf(false)
     private var showThemeSettings by mutableStateOf(false)
     private var chooseProphetSlots by mutableStateOf(false)
-    private var editingProphetSlot by mutableStateOf<Pair<Int, ProphetSlotUi>?>(null)
+    private var editingProphetToken by mutableStateOf<String?>(null)
     private var favorites by mutableStateOf(emptyList<String>())
     private var activeThemeId by mutableStateOf(HomeThemeRegistry.ID_CLASSIC)
     private var fullscreenEnabled by mutableStateOf(false)
@@ -112,13 +121,17 @@ class DashboardActivity : ComponentActivity() {
     private var prophetUseLineArt by mutableStateOf(true)
     private var prophetQuoteOffset by mutableIntStateOf(0)
     private var prophetCustomVersion by mutableIntStateOf(0)
-    private var weatherRefresh by mutableIntStateOf(0)
+    private var rocSchedules by mutableStateOf<Map<Int, RocYearSchedule>>(emptyMap())
+    private var rocStates by mutableStateOf<Map<Int, RocYearLoadState>>(emptyMap())
     private var widgetRefresh by mutableIntStateOf(0)
     private var batteryPct by mutableIntStateOf(-1)
     private var batteryCharging by mutableStateOf(false)
     private var wifiConnected by mutableStateOf(false)
     private var grayscaleIcons by mutableStateOf(false)
     private var clockJob: Job? = null
+    private var appDiscoveryJob: Job? = null
+    private val rocInFlight = mutableMapOf<Int, Job>()
+    private val rocGeneration = mutableMapOf<Int, Long>()
     private val defaultFavorites = listOf("org.koreader.launcher", "com.bilingify.readest", "com.moan.momoeinkreader", "com.android.settings")
 
     private val systemReceiver = object : BroadcastReceiver() {
@@ -127,6 +140,12 @@ class DashboardActivity : ComponentActivity() {
                 Intent.ACTION_BATTERY_CHANGED -> updateBattery(intent)
                 else -> now = ZonedDateTime.now()
             }
+        }
+    }
+
+    private val packageReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            refreshAppsInventory()
         }
     }
 
@@ -149,16 +168,32 @@ class DashboardActivity : ComponentActivity() {
         prophetSlots = themePrefs.loadProphetSlots()
         prophetUseLineArt = themePrefs.prophetUseLineArt
         prophetQuoteOffset = themePrefs.prophetQuoteOffset
+        if (savedInstanceState != null) {
+            chooseApps = savedInstanceState.getBoolean("dlg_apps", false)
+            chooseWidget = savedInstanceState.getBoolean("dlg_widget", false)
+            showThemeSettings = savedInstanceState.getBoolean("dlg_theme", false)
+            chooseProphetSlots = savedInstanceState.getBoolean("dlg_prophet_slots", false)
+            editingProphetToken = savedInstanceState.getString("dlg_edit_token", null)
+        }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 chooseApps = false
                 chooseWidget = false
                 showThemeSettings = false
                 chooseProphetSlots = false
-                editingProphetSlot = null
+                editingProphetToken = null
             }
         })
         setContent { NoLauncherTheme(fullscreen = fullscreenEnabled) { Desk() } }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean("dlg_apps", chooseApps)
+        outState.putBoolean("dlg_widget", chooseWidget)
+        outState.putBoolean("dlg_theme", showThemeSettings)
+        outState.putBoolean("dlg_prophet_slots", chooseProphetSlots)
+        outState.putString("dlg_edit_token", editingProphetToken)
     }
 
     override fun onStart() {
@@ -173,6 +208,13 @@ class DashboardActivity : ComponentActivity() {
         val sticky = ContextCompat.registerReceiver(this, systemReceiver, filter, ContextCompat.RECEIVER_EXPORTED)
         updateBattery(sticky)
         updateWifi()
+        val pkgFilter = IntentFilter().apply {
+            addAction(Intent.ACTION_PACKAGE_ADDED)
+            addAction(Intent.ACTION_PACKAGE_REMOVED)
+            addAction(Intent.ACTION_PACKAGE_CHANGED)
+            addDataScheme("package")
+        }
+        ContextCompat.registerReceiver(this, packageReceiver, pkgFilter, ContextCompat.RECEIVER_NOT_EXPORTED)
         runCatching {
             getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(networkCallback)
         }
@@ -190,17 +232,33 @@ class DashboardActivity : ComponentActivity() {
         refreshDeviceStatus()
         grayscaleIcons = LauncherPrefs(this).grayscaleIcons
         applySystemBarsMode(window, window.decorView, fullscreenEnabled)
+        ensureRocYearLoaded(now.year, force = false)
+        if (now.monthValue == 12) ensureRocYearLoaded(now.year + 1, force = false)
         if (!deskWidget.valid()) deskWidget.ensureDefault()
         widgetId = if (deskWidget.valid()) deskWidget.id else -1
-        scope.launch {
+        refreshAppsInventory()
+    }
+
+    private fun refreshAppsInventory() {
+        appDiscoveryJob?.cancel()
+        appDiscoveryJob = scope.launch {
             val loaded = withContext(Dispatchers.IO) {
                 packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
                     .filter { it.activityInfo.packageName !in setOf(packageName, "com.saranomy.nolauncher", "com.saranomy.nolauncher.wave") }
                     .distinctBy { it.activityInfo.packageName }
-                    .mapNotNull { ri -> runCatching { DeskApp(ri.activityInfo.packageName, ri.loadLabel(packageManager).toString(), ri.loadIcon(packageManager).toBitmap(160, 160)) }.getOrNull() }
+                    .mapNotNull { ri ->
+                        runCatching {
+                            DeskApp(
+                                ri.activityInfo.packageName,
+                                ri.loadLabel(packageManager).toString(),
+                                ri.loadIcon(packageManager).toBitmap(160, 160)
+                            )
+                        }.getOrNull()
+                    }
                     .sortedBy { it.label }
             }
             apps = loaded
+            appsLoaded = true
             if (!themePrefs.hasProphetSlots() && loaded.isNotEmpty()) {
                 val seeded = DailyProphetRules.initialSlots(loaded.map { it.packageName }.toSet(), favorites)
                 themePrefs.saveProphetSlots(seeded)
@@ -222,11 +280,12 @@ class DashboardActivity : ComponentActivity() {
         chooseWidget = false
         showThemeSettings = false
         chooseProphetSlots = false
-        editingProphetSlot = null
+        editingProphetToken = null
     }
     override fun onStop() {
         clockJob?.cancel()
         runCatching { unregisterReceiver(systemReceiver) }
+        runCatching { unregisterReceiver(packageReceiver) }
         runCatching { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(networkCallback) }
         runCatching { deskWidget.host.stopListening() }
         super.onStop()
@@ -357,6 +416,59 @@ class DashboardActivity : ComponentActivity() {
         }.take(9)
     }
 
+    private fun ensureRocYearLoaded(year: Int, force: Boolean) {
+        val existingInMemory = rocSchedules[year]
+        val existingState = rocStates[year]
+        if (!force && existingInMemory != null && !rocCalendarRepo.shouldFetch(existingInMemory, System.currentTimeMillis(), false)) {
+            return
+        }
+        if (!force && existingState == RocYearLoadState.LOADING && rocInFlight[year]?.isActive == true) {
+            return
+        }
+
+        if (force) {
+            rocInFlight[year]?.cancel()
+        } else if (rocInFlight[year]?.isActive == true) {
+            return
+        }
+
+        val gen = (rocGeneration[year] ?: 0L) + 1L
+        rocGeneration[year] = gen
+        if (existingInMemory == null) {
+            rocStates = rocStates + (year to RocYearLoadState.LOADING)
+        }
+
+        rocInFlight[year] = scope.launch {
+            val cached = withContext(Dispatchers.IO) {
+                if (existingInMemory != null) existingInMemory else rocCalendarRepo.cached(year)
+            }
+            if (gen != rocGeneration[year]) return@launch
+            if (cached != null) {
+                rocSchedules = rocSchedules + (year to cached)
+                rocStates = rocStates + (year to RocYearLoadState.LOADED)
+            }
+            val nowMs = System.currentTimeMillis()
+            if (rocCalendarRepo.shouldFetch(cached, nowMs, force)) {
+                val fetched = withContext(Dispatchers.IO) {
+                    try {
+                        rocCalendarRepo.fetchYear(year)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
+                if (gen != rocGeneration[year]) return@launch
+                if (fetched != null) {
+                    rocSchedules = rocSchedules + (year to fetched)
+                    rocStates = rocStates + (year to RocYearLoadState.LOADED)
+                } else if (cached == null && rocSchedules[year] == null) {
+                    rocStates = rocStates + (year to RocYearLoadState.FAILED)
+                }
+            }
+        }
+    }
+
     private fun launchProphetSlot(slot: ProphetSlotUi) {
         when (slot.token) {
             ProphetActions.ALL_APPS -> startActivity(Intent(this, NoLauncher::class.java))
@@ -366,12 +478,23 @@ class DashboardActivity : ComponentActivity() {
         }
     }
 
-    private fun moveProphetSlot(index: Int, delta: Int) {
+    private fun resolveProphetDefaults(token: String): Triple<String, String, ProphetIconKey> {
+        ProphetActions.find(token)?.let { return Triple(it.label, it.subtitle, it.icon) }
+        val appLabel = apps.firstOrNull { it.packageName == token }?.label ?: token
+        return Triple(
+            appLabel,
+            DailyProphetRules.defaultSubtitle(token, appLabel),
+            DailyProphetRules.defaultIconKey(token, appLabel)
+        )
+    }
+
+    private fun moveProphetSlotByToken(movingToken: String, adjacentVisibleToken: String) {
         val list = prophetSlots.toMutableList()
-        val target = (index + delta).coerceIn(0, list.lastIndex)
-        if (index !in list.indices || target == index) return
-        val item = list.removeAt(index)
-        list.add(target, item)
+        val fromIdx = list.indexOf(movingToken)
+        val toIdx = list.indexOf(adjacentVisibleToken)
+        if (fromIdx < 0 || toIdx < 0 || fromIdx == toIdx) return
+        list[fromIdx] = list[toIdx]
+        list[toIdx] = movingToken
         prophetSlots = list
         themePrefs.saveProphetSlots(list)
     }
@@ -379,6 +502,19 @@ class DashboardActivity : ComponentActivity() {
     @Composable private fun Desk() {
         val activeTheme = HomeThemeRegistry.resolve(activeThemeId)
         val slotUiList = remember(prophetSlots, apps, prophetCustomVersion) { buildProphetSlotsUi() }
+        val today = now.toLocalDate()
+        val todayRocStatus = remember(rocSchedules, today) {
+            RocCalendarRules.formatCompactStatus(rocSchedules, today)
+        }
+
+        LaunchedEffect(today) {
+            ensureRocYearLoaded(today.year, force = false)
+            if (today.monthValue == 12) ensureRocYearLoaded(today.year + 1, force = false)
+        }
+
+        LaunchedEffect(fullscreenEnabled, showThemeSettings, chooseApps, chooseWidget, chooseProphetSlots, editingProphetToken) {
+            applySystemBarsMode(window, window.decorView, fullscreenEnabled)
+        }
 
         when (activeTheme.id) {
             HomeThemeRegistry.ID_DAILY_PROPHET -> {
@@ -388,25 +524,63 @@ class DashboardActivity : ComponentActivity() {
                     batteryCharging = batteryCharging,
                     wifiConnected = wifiConnected,
                     quoteOffset = prophetQuoteOffset,
+                    rocStatus = todayRocStatus,
                     slots = slotUiList,
                     useLineArt = prophetUseLineArt,
                     editionDeviceName = editionDeviceName(),
                     onOpenDateSettings = ::openDateSettings,
                     onCycleQuote = {
-                        prophetQuoteOffset += 1
+                        prophetQuoteOffset = (prophetQuoteOffset + 1).mod(DailyProphetRules.QUOTES.size)
                         themePrefs.prophetQuoteOffset = prophetQuoteOffset
                         now = ZonedDateTime.now()
                         refreshDeviceStatus()
                     },
                     onSlotClick = ::launchProphetSlot,
-                    onSlotLongClick = { idx, slot -> editingProphetSlot = idx to slot },
+                    onSlotLongClick = { slot -> editingProphetToken = slot.token },
                     onEmptySlotClick = { chooseProphetSlots = true },
                     onOpenThemeSettings = { showThemeSettings = true }
                 )
             }
+            HomeThemeRegistry.ID_ROC_CALENDAR -> {
+                val lunar = remember(today, now.zone) { formatLunarDate(now) }
+                val chosenFavorites = remember(favorites, apps) {
+                    favorites.mapNotNull { pkg -> apps.find { it.packageName == pkg } }.take(6)
+                }
+                RocCalendarHome(
+                    now = now,
+                    lunarText = lunar,
+                    weatherCoordinator = weatherCoordinator,
+                    weatherRepository = weatherRepository,
+                    batteryPct = batteryPct,
+                    batteryCharging = batteryCharging,
+                    wifiConnected = wifiConnected,
+                    rocSchedules = rocSchedules,
+                    rocStates = rocStates,
+                    favoriteApps = chosenFavorites,
+                    grayscaleIcons = grayscaleIcons,
+                    onEnsureYear = { yr -> ensureRocYearLoaded(yr, force = false) },
+                    onRefreshYear = { yr ->
+                        now = ZonedDateTime.now()
+                        refreshDeviceStatus()
+                        weatherCoordinator.refreshIfNeeded(force = true)
+                        ensureRocYearLoaded(yr, force = true)
+                        if (yr != now.year) ensureRocYearLoaded(now.year, force = true)
+                    },
+                    onOpenDateSettings = ::openDateSettings,
+                    onOpenThemeSettings = { showThemeSettings = true },
+                    onOpenAllApps = { startActivity(Intent(this@DashboardActivity, NoLauncher::class.java)) },
+                    onLaunchApp = ::openApp,
+                    onEditFavorites = { chooseApps = true }
+                )
+            }
             else -> {
                 Surface(color = Color.White, modifier = Modifier.fillMaxSize()) {
-                    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
+                    val classicModifier = if (fullscreenEnabled) {
+                        Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout).padding(horizontal = 20.dp)
+                    } else {
+                        Modifier.fillMaxSize().padding(horizontal = 20.dp)
+                    }
+                    Column(classicModifier) {
                         TopHeader()
                         HorizontalDivider(thickness = 2.dp, color = InkTheme.HeaderRule)
                         Column(
@@ -444,6 +618,10 @@ class DashboardActivity : ComponentActivity() {
                 onOpenProphetPicker = { chooseProphetSlots = true },
                 onOpenClassicFavorites = { chooseApps = true },
                 onOpenWidgetPicker = { chooseWidget = true },
+                onRefreshRocCalendar = {
+                    ensureRocYearLoaded(now.year, force = true)
+                    if (now.monthValue == 12) ensureRocYearLoaded(now.year + 1, force = true)
+                },
                 onOpenAllApps = { startActivity(Intent(this@DashboardActivity, NoLauncher::class.java)) },
                 onOpenSystemSettings = { openApp("com.android.settings") },
                 onDismiss = { showThemeSettings = false }
@@ -452,6 +630,7 @@ class DashboardActivity : ComponentActivity() {
         if (chooseProphetSlots) {
             ProphetSlotPickerDialog(
                 apps = apps,
+                appsLoaded = appsLoaded,
                 currentSlots = prophetSlots,
                 onLimitReached = { message("最多只能選擇九個魔法程式。") },
                 onSave = { chosen ->
@@ -462,24 +641,44 @@ class DashboardActivity : ComponentActivity() {
                 onDismiss = { chooseProphetSlots = false }
             )
         }
-        editingProphetSlot?.let { (idx, slot) ->
-            ProphetSlotEditDialog(
-                slotIndex = idx,
-                totalSlots = slotUiList.size,
-                slot = slot,
-                onMove = { delta -> moveProphetSlot(idx, delta) },
-                onSaveCustom = { title, subtitle, iconKey ->
-                    themePrefs.setSlotCustomization(slot.token, title, subtitle, iconKey)
-                    prophetCustomVersion++
-                },
-                onRemove = {
-                    val updated = prophetSlots.filterNot { it == slot.token }
-                    prophetSlots = updated
-                    themePrefs.saveProphetSlots(updated)
-                },
-                onOpenPicker = { chooseProphetSlots = true },
-                onDismiss = { editingProphetSlot = null }
-            )
+        val editToken = editingProphetToken
+        if (editToken != null) {
+            val idx = slotUiList.indexOfFirst { it.token == editToken }
+            val slot = slotUiList.getOrNull(idx)
+            if (slot != null) {
+                val (defTitle, defSubtitle, defIcon) = remember(editToken, apps) {
+                    resolveProphetDefaults(editToken)
+                }
+                ProphetSlotEditDialog(
+                    slotIndex = idx,
+                    totalSlots = slotUiList.size,
+                    slot = slot,
+                    defaultTitle = defTitle,
+                    defaultSubtitle = defSubtitle,
+                    defaultIcon = defIcon,
+                    onMove = { delta ->
+                        val targetSlot = slotUiList.getOrNull(idx + delta)
+                        if (targetSlot != null) {
+                            moveProphetSlotByToken(slot.token, targetSlot.token)
+                        }
+                    },
+                    onSaveCustom = { title, subtitle, iconKey ->
+                        themePrefs.setSlotCustomization(slot.token, title, subtitle, iconKey)
+                        prophetCustomVersion++
+                    },
+                    onResetDefault = {
+                        themePrefs.setSlotCustomization(slot.token, null, null, null)
+                        prophetCustomVersion++
+                    },
+                    onRemove = {
+                        val updated = prophetSlots.filterNot { it == slot.token }
+                        prophetSlots = updated
+                        themePrefs.saveProphetSlots(updated)
+                    },
+                    onOpenPicker = { chooseProphetSlots = true },
+                    onDismiss = { editingProphetToken = null }
+                )
+            }
         }
     }
 
@@ -502,7 +701,13 @@ class DashboardActivity : ComponentActivity() {
             )
             HeaderAction("主題") { showThemeSettings = true }
             Box(Modifier.padding(horizontal = 2.dp).width(1.5.dp).height(14.dp).background(InkTheme.Divider))
-            HeaderAction("重新整理") { now = ZonedDateTime.now(); refreshDeviceStatus(); weatherRefresh++; widgetRefresh++ }
+            HeaderAction("重新整理") {
+                now = ZonedDateTime.now()
+                refreshDeviceStatus()
+                weatherCoordinator.refreshIfNeeded(force = true)
+                widgetRefresh++
+                ensureRocYearLoaded(now.year, force = true)
+            }
             Box(Modifier.padding(horizontal = 2.dp).width(1.5.dp).height(14.dp).background(InkTheme.Divider))
             HeaderAction("全部 App") { startActivity(Intent(this@DashboardActivity, NoLauncher::class.java)) }
         }
@@ -511,6 +716,9 @@ class DashboardActivity : ComponentActivity() {
     @Composable private fun Hero() {
         val lunar = remember(now.toLocalDate(), now.zone) { formatLunarDate(now) }
         val tzChip = remember(now.zone, now.offset) { formatTimezoneChip(now) }
+        val rocBadge = remember(rocSchedules, now.toLocalDate()) {
+            RocCalendarRules.formatCompactStatus(rocSchedules, now.toLocalDate())
+        }
         Row(
             Modifier
                 .fillMaxWidth()
@@ -523,14 +731,38 @@ class DashboardActivity : ComponentActivity() {
                 Modifier.weight(1f).clickable { openDateSettings() },
                 verticalArrangement = Arrangement.Center
             ) {
-                Text(
-                    "$tzChip ▾",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = InkTheme.SubInk,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "$tzChip ▾",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = InkTheme.SubInk,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (rocBadge.isNotEmpty()) {
+                        Spacer(Modifier.width(6.dp))
+                        Box(
+                            Modifier
+                                .widthIn(max = 110.dp)
+                                .border(1.dp, InkTheme.Divider, RoundedCornerShape(4.dp))
+                                .padding(horizontal = 4.dp, vertical = 1.dp)
+                        ) {
+                            Text(
+                                rocBadge,
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = InkTheme.Ink,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
                 Text(
                     now.format(DateTimeFormatter.ofPattern("M月d日 E", Locale.TAIWAN)),
                     fontSize = 25.sp,
@@ -553,7 +785,7 @@ class DashboardActivity : ComponentActivity() {
                 )
             }
             Box(Modifier.padding(horizontal = 14.dp).width(1.5.dp).height(66.dp).background(InkTheme.Divider))
-            WeatherPanel(now, weatherRefresh, Modifier.weight(1f))
+            WeatherPanel(now, weatherCoordinator, weatherRepository, Modifier.weight(1f))
         }
     }
 
@@ -693,44 +925,95 @@ class DashboardActivity : ComponentActivity() {
     }
 
     @Composable private fun AppPicker() {
+        var chosen by rememberSaveable { mutableStateOf(favorites.distinct().take(6)) }
         val installedPkgs = remember(apps) { apps.map { it.packageName }.toSet() }
-        var chosen by remember(favorites, installedPkgs) { mutableStateOf(favorites.filter { it in installedPkgs }) }
+        val unresolvedSaved = remember(chosen, installedPkgs, appsLoaded) {
+            if (!appsLoaded) emptyList() else chosen.filter { it !in installedPkgs }
+        }
         AlertDialog(
             onDismissRequest = { chooseApps = false },
             containerColor = Color.White,
             titleContentColor = InkTheme.Ink,
             textContentColor = InkTheme.Ink,
-            title = { Text("常用應用（最多六個）", fontSize = 18.sp, fontWeight = FontWeight.Bold) },
+            title = {
+                Column {
+                    Text("常用應用（最多六個）", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    if (!appsLoaded) {
+                        Text("正在掃描已安裝應用程式…", fontSize = 12.sp, color = InkTheme.SubInk)
+                    }
+                }
+            },
             text = {
-                Column(Modifier.heightIn(max = 430.dp).verticalScroll(rememberScrollState())) {
-                    apps.forEach { app ->
+                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 430.dp)) {
+                    if (unresolvedSaved.isNotEmpty()) {
+                        item(key = "hdr_unresolved") {
+                            Text("已保留（目前未偵測到）", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = InkTheme.SubInk)
+                        }
+                        items(unresolvedSaved, key = { "u_$it" }) { pkg ->
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .toggleable(
+                                        value = pkg in chosen,
+                                        role = Role.Checkbox,
+                                        onValueChange = { yes -> if (!yes) chosen = chosen - pkg }
+                                    )
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(
+                                    checked = pkg in chosen,
+                                    onCheckedChange = null,
+                                    colors = CheckboxDefaults.colors(checkedColor = InkTheme.Ink, uncheckedColor = InkTheme.Ink, checkmarkColor = Color.White)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(pkg, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = InkTheme.Ink)
+                            }
+                        }
+                    }
+                    items(apps, key = { it.packageName }) { app ->
+                        val isChecked = app.packageName in chosen
                         Row(
-                            Modifier.fillMaxWidth().clickable {
-                                if (app.packageName in chosen) chosen = chosen - app.packageName
-                                else if (chosen.size < 6) chosen = chosen + app.packageName
-                                else message("請先取消一個 App，再加入新的。")
-                            }.padding(vertical = 2.dp),
+                            Modifier
+                                .fillMaxWidth()
+                                .toggleable(
+                                    value = isChecked,
+                                    role = Role.Checkbox,
+                                    onValueChange = { yes ->
+                                        if (!yes) chosen = chosen - app.packageName
+                                        else if (chosen.size < 6) chosen = chosen + app.packageName
+                                        else message("請先取消一個 App，再加入新的。")
+                                    }
+                                )
+                                .padding(vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Checkbox(
-                                checked = app.packageName in chosen,
-                                onCheckedChange = { yes ->
-                                    if (!yes) chosen = chosen - app.packageName
-                                    else if (chosen.size < 6) chosen = chosen + app.packageName
-                                    else message("請先取消一個 App，再加入新的。")
-                                },
+                                checked = isChecked,
+                                onCheckedChange = null,
                                 colors = CheckboxDefaults.colors(checkedColor = InkTheme.Ink, uncheckedColor = InkTheme.Ink, checkmarkColor = Color.White)
                             )
+                            Spacer(Modifier.width(8.dp))
                             Text(app.label, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = InkTheme.Ink)
                         }
                     }
                 }
             },
             confirmButton = {
-                SectionAction("儲存") {
-                    favorites = chosen
-                    prefs.edit().putString("favorites", chosen.joinToString("|")).apply()
-                    chooseApps = false
+                TextButton(
+                    enabled = appsLoaded,
+                    onClick = {
+                        favorites = chosen
+                        prefs.edit().putString("favorites", chosen.joinToString("|")).apply()
+                        chooseApps = false
+                    }
+                ) {
+                    Text(
+                        text = if (appsLoaded) "儲存" else "讀取中…",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (appsLoaded) InkTheme.Ink else Color(0xFF888888)
+                    )
                 }
             },
             dismissButton = { SectionAction("取消") { chooseApps = false } }

@@ -14,7 +14,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -33,10 +37,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -54,6 +63,7 @@ fun Theme888SettingsDialog(
     onOpenProphetPicker: () -> Unit,
     onOpenClassicFavorites: () -> Unit,
     onOpenWidgetPicker: () -> Unit,
+    onRefreshRocCalendar: () -> Unit,
     onOpenAllApps: () -> Unit,
     onOpenSystemSettings: () -> Unit,
     onDismiss: () -> Unit
@@ -82,27 +92,32 @@ fun Theme888SettingsDialog(
             ) {
                 Text("選擇首頁主題", fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 HomeThemeRegistry.themes.forEach { spec ->
-                    val selected = spec.id == activeTheme.id
+                    val isSelected = spec.id == activeTheme.id
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .border(
-                                width = if (selected) 2.dp else 1.dp,
-                                color = if (selected) Color.Black else Color(0xFF999999),
+                                width = if (isSelected) 2.dp else 1.dp,
+                                color = if (isSelected) Color.Black else Color(0xFF999999),
                                 shape = RoundedCornerShape(8.dp)
                             )
-                            .clickable { onSelectTheme(spec) }
+                            .selectable(
+                                selected = isSelected,
+                                role = Role.RadioButton,
+                                onClick = { onSelectTheme(spec) }
+                            )
                             .padding(horizontal = 8.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         RadioButton(
-                            selected = selected,
-                            onClick = { onSelectTheme(spec) },
+                            selected = isSelected,
+                            onClick = null,
                             colors = RadioButtonDefaults.colors(
                                 selectedColor = Color.Black,
                                 unselectedColor = Color(0xFF555555)
                             )
                         )
+                        Spacer(Modifier.width(8.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(spec.title, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.Black)
                             Text(spec.subtitle, fontSize = 12.sp, color = Color(0xFF444444))
@@ -112,64 +127,20 @@ fun Theme888SettingsDialog(
 
                 HorizontalDivider(color = Color(0xFFCCCCCC))
 
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onToggleFullscreen(!fullscreenEnabled) }
-                        .padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("全螢幕隱藏系統時間列", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                        Text(
-                            "隱藏上方系統時間與導覽條（從頂端下滑可暫時叫出）",
-                            fontSize = 11.5.sp,
-                            color = Color(0xFF444444)
-                        )
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    Switch(
-                        checked = fullscreenEnabled,
-                        onCheckedChange = onToggleFullscreen,
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = Color.Black,
-                            uncheckedThumbColor = Color.Black,
-                            uncheckedTrackColor = Color.White,
-                            uncheckedBorderColor = Color.Black
-                        )
-                    )
-                }
+                SettingsSwitchRow(
+                    title = "全螢幕隱藏系統時間列",
+                    subtitle = "隱藏上方系統時間與導覽條（從頂端下滑可暫時叫出）",
+                    checked = fullscreenEnabled,
+                    onCheckedChange = onToggleFullscreen
+                )
 
                 if (activeTheme.id == HomeThemeRegistry.ID_DAILY_PROPHET) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onToggleProphetLineArt(!prophetUseLineArt) }
-                            .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("魔法線條向量圖示", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                "開啟時優先顯示報紙線條插畫，關閉則顯示灰階原圖示",
-                                fontSize = 11.5.sp,
-                                color = Color(0xFF444444)
-                            )
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        Switch(
-                            checked = prophetUseLineArt,
-                            onCheckedChange = onToggleProphetLineArt,
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color.White,
-                                checkedTrackColor = Color.Black,
-                                uncheckedThumbColor = Color.Black,
-                                uncheckedTrackColor = Color.White,
-                                uncheckedBorderColor = Color.Black
-                            )
-                        )
-                    }
+                    SettingsSwitchRow(
+                        title = "魔法線條向量圖示",
+                        subtitle = "開啟時優先顯示報紙線條插畫，關閉則顯示灰階原圖示",
+                        checked = prophetUseLineArt,
+                        onCheckedChange = onToggleProphetLineArt
+                    )
 
                     SettingsLinkRow(
                         title = "設定魔法程式目錄（$prophetSlotCount / 9）",
@@ -177,6 +148,21 @@ fun Theme888SettingsDialog(
                     ) {
                         onDismiss()
                         onOpenProphetPicker()
+                    }
+                } else if (activeTheme.id == HomeThemeRegistry.ID_ROC_CALENDAR) {
+                    SettingsLinkRow(
+                        title = "設定底部快速啟動 App",
+                        subtitle = "挑選底部顯示的常用 App（最多 6 個）"
+                    ) {
+                        onDismiss()
+                        onOpenClassicFavorites()
+                    }
+                    SettingsLinkRow(
+                        title = "更新中華民國辦公日曆資料",
+                        subtitle = "重新從 TaiwanCalendar / 政府開放資料同步假日表"
+                    ) {
+                        onDismiss()
+                        onRefreshRocCalendar()
                     }
                 } else {
                     SettingsLinkRow(
@@ -216,6 +202,43 @@ fun Theme888SettingsDialog(
 }
 
 @Composable
+private fun SettingsSwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .toggleable(
+                value = checked,
+                role = Role.Switch,
+                onValueChange = onCheckedChange
+            )
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, fontSize = 11.5.sp, color = Color(0xFF444444))
+        }
+        Spacer(Modifier.width(8.dp))
+        Switch(
+            checked = checked,
+            onCheckedChange = null,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Color.White,
+                checkedTrackColor = Color.Black,
+                uncheckedThumbColor = Color.Black,
+                uncheckedTrackColor = Color.White,
+                uncheckedBorderColor = Color.Black
+            )
+        )
+    }
+}
+
+@Composable
 private fun SettingsLinkRow(title: String, subtitle: String, onClick: () -> Unit) {
     Column(
         modifier = Modifier
@@ -228,19 +251,47 @@ private fun SettingsLinkRow(title: String, subtitle: String, onClick: () -> Unit
     }
 }
 
+private sealed interface ProphetPickerRow {
+    val key: String
+    data class Header(override val key: String, val text: String) : ProphetPickerRow
+    data class Entry(override val key: String, val token: String, val label: String) : ProphetPickerRow
+}
+
 @Composable
 fun ProphetSlotPickerDialog(
     apps: List<DeskApp>,
+    appsLoaded: Boolean,
     currentSlots: List<String>,
     onLimitReached: () -> Unit,
     onSave: (List<String>) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val validTokens = remember(apps) {
-        apps.map { it.packageName }.toSet() + ProphetActions.ALL.map { it.token }
+    // Preserve all saved tokens on open so unresolved/loading packages are never silently erased.
+    var chosen by rememberSaveable { mutableStateOf(currentSlots.distinct().take(9)) }
+    val installedSet = remember(apps) { apps.map { it.packageName }.toSet() }
+    val shortcutTokens = remember { ProphetActions.ALL.map { it.token }.toSet() }
+    val unresolvedSaved = remember(chosen, installedSet, shortcutTokens, appsLoaded) {
+        if (!appsLoaded) emptyList()
+        else chosen.filter { it !in installedSet && it !in shortcutTokens }
     }
-    var chosen by remember(currentSlots, validTokens) {
-        mutableStateOf(currentSlots.filter { it in validTokens }.take(9))
+
+    val rows = remember(apps, unresolvedSaved) {
+        buildList<ProphetPickerRow> {
+            add(ProphetPickerRow.Header("hdr_shortcuts", "內建捷徑"))
+            ProphetActions.ALL.forEach { shortcut ->
+                add(ProphetPickerRow.Entry("s_${shortcut.token}", shortcut.token, "${shortcut.label}（${shortcut.subtitle}）"))
+            }
+            if (unresolvedSaved.isNotEmpty()) {
+                add(ProphetPickerRow.Header("hdr_unresolved", "已保留（目前未偵測到）"))
+                unresolvedSaved.forEach { pkg ->
+                    add(ProphetPickerRow.Entry("u_$pkg", pkg, pkg))
+                }
+            }
+            add(ProphetPickerRow.Header("hdr_apps", "已安裝應用程式"))
+            apps.forEach { app ->
+                add(ProphetPickerRow.Entry("a_${app.packageName}", app.packageName, app.label))
+            }
+        }
     }
 
     AlertDialog(
@@ -248,43 +299,57 @@ fun ProphetSlotPickerDialog(
         containerColor = Color.White,
         titleContentColor = Color.Black,
         textContentColor = Color.Black,
-        title = { Text("魔法程式目錄（${chosen.size} / 9）", fontSize = 18.sp, fontWeight = FontWeight.Bold) },
-        text = {
-            Column(
-                modifier = Modifier
-                    .heightIn(max = 440.dp)
-                    .verticalScroll(rememberScrollState())
-            ) {
-                Text("內建捷徑", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF444444))
-                ProphetActions.ALL.forEach { shortcut ->
-                    PickerCheckRow(
-                        label = "${shortcut.label}（${shortcut.subtitle}）",
-                        checked = shortcut.token in chosen,
-                        onToggle = { yes ->
-                            if (!yes) chosen = chosen - shortcut.token
-                            else if (chosen.size < 9) chosen = chosen + shortcut.token
-                            else onLimitReached()
-                        }
-                    )
+        title = {
+            Column {
+                Text("魔法程式目錄（${chosen.size} / 9）", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                if (!appsLoaded) {
+                    Text("正在掃描已安裝應用程式…", fontSize = 12.sp, color = Color(0xFF444444))
                 }
-                HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp), color = Color(0xFFCCCCCC))
-                Text("已安裝應用程式", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF444444))
-                apps.forEach { app ->
-                    PickerCheckRow(
-                        label = app.label,
-                        checked = app.packageName in chosen,
-                        onToggle = { yes ->
-                            if (!yes) chosen = chosen - app.packageName
-                            else if (chosen.size < 9) chosen = chosen + app.packageName
-                            else onLimitReached()
+            }
+        },
+        text = {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 420.dp)
+            ) {
+                items(rows, key = { it.key }) { row ->
+                    when (row) {
+                        is ProphetPickerRow.Header -> {
+                            Text(
+                                text = row.text,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF444444),
+                                modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
+                            )
                         }
-                    )
+                        is ProphetPickerRow.Entry -> {
+                            PickerCheckRow(
+                                label = row.label,
+                                checked = row.token in chosen,
+                                onToggle = { yes ->
+                                    if (!yes) chosen = chosen - row.token
+                                    else if (chosen.size < 9) chosen = chosen + row.token
+                                    else onLimitReached()
+                                }
+                            )
+                        }
+                    }
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(chosen) }) {
-                Text("儲存", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+            TextButton(
+                enabled = appsLoaded,
+                onClick = { onSave(chosen) }
+            ) {
+                Text(
+                    text = if (appsLoaded) "儲存" else "讀取中…",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (appsLoaded) Color.Black else Color(0xFF888888)
+                )
             }
         },
         dismissButton = {
@@ -304,19 +369,24 @@ private fun PickerCheckRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onToggle(!checked) }
-            .padding(vertical = 2.dp),
+            .toggleable(
+                value = checked,
+                role = Role.Checkbox,
+                onValueChange = onToggle
+            )
+            .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Checkbox(
             checked = checked,
-            onCheckedChange = onToggle,
+            onCheckedChange = null,
             colors = CheckboxDefaults.colors(
                 checkedColor = Color.Black,
                 uncheckedColor = Color.Black,
                 checkmarkColor = Color.White
             )
         )
+        Spacer(Modifier.width(8.dp))
         Text(
             text = label,
             fontSize = 15.sp,
@@ -333,15 +403,20 @@ fun ProphetSlotEditDialog(
     slotIndex: Int,
     totalSlots: Int,
     slot: ProphetSlotUi,
+    defaultTitle: String,
+    defaultSubtitle: String,
+    defaultIcon: ProphetIconKey,
     onMove: (Int) -> Unit,
     onSaveCustom: (title: String?, subtitle: String?, iconKey: ProphetIconKey?) -> Unit,
+    onResetDefault: () -> Unit,
     onRemove: () -> Unit,
     onOpenPicker: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    var titleText by remember(slot.token) { mutableStateOf(slot.title) }
-    var subtitleText by remember(slot.token) { mutableStateOf(slot.subtitle) }
-    var selectedIcon by remember(slot.token) { mutableStateOf(slot.iconKey) }
+    var titleText by rememberSaveable(slot.token) { mutableStateOf(slot.title) }
+    var subtitleText by rememberSaveable(slot.token) { mutableStateOf(slot.subtitle) }
+    var selectedIconName by rememberSaveable(slot.token) { mutableStateOf(slot.iconKey.name) }
+    val selectedIcon = ProphetIconKey.entries.firstOrNull { it.name == selectedIconName } ?: slot.iconKey
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -421,7 +496,15 @@ fun ProphetSlotEditDialog(
                                                 width = if (active) 2.dp else 1.dp,
                                                 color = if (active) Color.Black else Color(0xFFAAAAAA)
                                             )
-                                            .clickable { selectedIcon = icon }
+                                            .selectable(
+                                                selected = active,
+                                                role = Role.RadioButton,
+                                                onClick = { selectedIconName = icon.name }
+                                            )
+                                            .semantics {
+                                                contentDescription = icon.label
+                                                selected = active
+                                            }
                                             .padding(vertical = 8.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
@@ -438,16 +521,23 @@ fun ProphetSlotEditDialog(
                         onDismiss()
                         onOpenPicker()
                     }
-                    ActionChip(text = "移出此格", enabled = true, modifier = Modifier.weight(1f)) {
-                        onRemove()
+                    ActionChip(text = "恢復預設外觀", enabled = true, modifier = Modifier.weight(1f)) {
+                        onResetDefault()
                         onDismiss()
                     }
+                }
+                ActionChip(text = "從九宮格移除此格", enabled = true, modifier = Modifier.fillMaxWidth()) {
+                    onRemove()
+                    onDismiss()
                 }
             }
         },
         confirmButton = {
             TextButton(onClick = {
-                onSaveCustom(titleText, subtitleText, selectedIcon)
+                val titleOverride = titleText.trim().takeIf { it.isNotEmpty() && it != defaultTitle }
+                val subtitleOverride = subtitleText.trim().takeIf { it != defaultSubtitle }
+                val iconOverride = selectedIcon.takeIf { it != defaultIcon }
+                onSaveCustom(titleOverride, subtitleOverride, iconOverride)
                 onDismiss()
             }) {
                 Text("儲存", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.Black)
