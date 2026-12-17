@@ -154,7 +154,7 @@ fun Theme888SettingsDialog(
                 } else if (activeTheme.id == HomeThemeRegistry.ID_ROC_CALENDAR) {
                     SettingsLinkRow(
                         title = "設定底部快速啟動 App",
-                        subtitle = "挑選底部顯示的常用 App（最多 6 個）"
+                        subtitle = "挑選常用 App（主題 1 最多 9 個，月曆底部顯示前 6 個）"
                     ) {
                         onDismiss()
                         onOpenClassicFavorites()
@@ -169,7 +169,7 @@ fun Theme888SettingsDialog(
                 } else {
                     SettingsLinkRow(
                         title = "設定經典首頁常用應用",
-                        subtitle = "挑選底部卡片顯示的常用 App（最多 6 個）"
+                        subtitle = "挑選底部卡片顯示的常用 App（最多 9 個）"
                     ) {
                         onDismiss()
                         onOpenClassicFavorites()

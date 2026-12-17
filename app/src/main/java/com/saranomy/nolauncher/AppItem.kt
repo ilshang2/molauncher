@@ -70,6 +70,7 @@ fun AppCard(
     val shape = RoundedCornerShape(14.dp)
     val baseFontSize = when {
         columns <= 3 && cardHeight >= 180.dp -> 23.sp
+        columns <= 3 && cardHeight < 115.dp -> 18.sp
         columns <= 3 -> 20.sp
         columns == 4 -> 18.sp
         else -> 16.sp
@@ -99,8 +100,10 @@ fun AppCard(
         modifier = cardModifier,
         contentAlignment = Alignment.Center
     ) {
+        val cardWidth = maxWidth
+        val iconRatio = if (cardHeight < 115.dp) 0.52f else 0.56f
         val iconSize = minOf(
-            maxHeight * 0.56f,
+            maxHeight * iconRatio,
             maxWidth * 0.62f,
             when {
                 columns <= 3 && cardHeight >= 180.dp -> 108.dp
@@ -109,9 +112,6 @@ fun AppCard(
                 else -> 64.dp
             }
         ).coerceAtLeast(40.dp)
-
-        var textSize by remember(item.name, baseFontSize, maxWidth) { mutableStateOf(baseFontSize) }
-        var readyToDraw by remember(item.name, baseFontSize, maxWidth) { mutableStateOf(false) }
 
         Column(
             modifier = Modifier.fillMaxSize(),
@@ -134,30 +134,56 @@ fun AppCard(
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(10.dp))
-            Text(
+            Spacer(modifier = Modifier.height(if (cardHeight < 115.dp) 6.dp else 10.dp))
+            AutoFitSingleLineText(
                 text = item.name,
                 color = Color.Black,
-                fontSize = textSize,
+                baseFontSize = baseFontSize,
+                minFontSize = 11.sp,
                 fontWeight = FontWeight.Medium,
-                lineHeight = (textSize.value + 4f).sp,
                 textAlign = TextAlign.Center,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Clip,
-                onTextLayout = { result ->
-                    if (result.didOverflowWidth && textSize.value > 11f) {
-                        textSize = (textSize.value * 0.9f).coerceAtLeast(11f).sp
-                    } else {
-                        readyToDraw = true
-                    }
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .drawWithContent {
-                        if (readyToDraw) drawContent()
-                    }
+                layoutKey = cardWidth,
+                modifier = Modifier.fillMaxWidth()
             )
         }
     }
+}
+
+/** Single-line text that steps down font size on width overflow until legible or clamped. */
+@Composable
+fun AutoFitSingleLineText(
+    text: String,
+    color: Color,
+    baseFontSize: androidx.compose.ui.unit.TextUnit,
+    minFontSize: androidx.compose.ui.unit.TextUnit,
+    fontWeight: FontWeight,
+    textAlign: TextAlign,
+    layoutKey: Any?,
+    modifier: Modifier = Modifier
+) {
+    var textSize by remember(text, baseFontSize, minFontSize, layoutKey) { mutableStateOf(baseFontSize) }
+    var readyToDraw by remember(text, baseFontSize, minFontSize, layoutKey) { mutableStateOf(false) }
+    val minValue = minFontSize.value.coerceAtMost(baseFontSize.value)
+
+    Text(
+        text = text,
+        color = color,
+        fontSize = textSize,
+        fontWeight = fontWeight,
+        lineHeight = (textSize.value + 4f).sp,
+        textAlign = textAlign,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
+        onTextLayout = { result ->
+            if (result.hasVisualOverflow && textSize.value > minValue) {
+                textSize = (textSize.value * 0.9f).coerceAtLeast(minValue).sp
+            } else {
+                readyToDraw = true
+            }
+        },
+        modifier = modifier.drawWithContent {
+            if (readyToDraw) drawContent()
+        }
+    )
 }

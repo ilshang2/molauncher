@@ -136,6 +136,7 @@ class DashboardActivity : ComponentActivity() {
     private val rocInFlight = mutableMapOf<Int, Job>()
     private val rocGeneration = mutableMapOf<Int, Long>()
     private val rocLastAttempt = mutableMapOf<Int, Long>()
+    private val maxClassicFavorites = 9
     private val defaultFavorites = listOf("org.koreader.launcher", "com.bilingify.readest", "com.moan.momoeinkreader", "com.android.settings")
 
     private val systemReceiver = object : BroadcastReceiver() {
@@ -570,7 +571,8 @@ class DashboardActivity : ComponentActivity() {
                     onSlotClick = ::launchProphetSlot,
                     onSlotLongClick = { slot -> editingProphetToken = slot.token },
                     onEmptySlotClick = { chooseProphetSlots = true },
-                    onOpenThemeSettings = { showThemeSettings = true }
+                    onOpenThemeSettings = { showThemeSettings = true },
+                    onOpenAllApps = { startActivity(Intent(this@DashboardActivity, NoLauncher::class.java)) }
                 )
             }
             HomeThemeRegistry.ID_ROC_CALENDAR -> {
@@ -623,7 +625,10 @@ class DashboardActivity : ComponentActivity() {
                             Hero()
                             WidgetCard()
                             HorizontalDivider(thickness = 2.dp, color = InkTheme.HeaderRule)
-                            FavoritesDock()
+                            val hasBoundWidget = remember(widgetId, widgetRefresh) {
+                                widgetId >= 0 && deskWidget.info() != null
+                            }
+                            FavoritesDock(compactHeight = hasBoundWidget)
                             Spacer(Modifier.height(8.dp))
                         }
                     }
@@ -912,8 +917,11 @@ class DashboardActivity : ComponentActivity() {
         }
     }
 
-    @Composable private fun FavoritesDock() {
-        val chosen = favorites.mapNotNull { pkg -> apps.find { it.packageName == pkg } }.take(6)
+    @Composable private fun FavoritesDock(compactHeight: Boolean = false) {
+        val chosen = favorites.mapNotNull { pkg -> apps.find { it.packageName == pkg } }.take(maxClassicFavorites)
+        val compactDock = compactHeight && chosen.size > 6
+        val cardHeight = if (compactDock) 106.dp else 128.dp
+        val rowSpacing = if (compactDock) 10.dp else 12.dp
         Column(Modifier.fillMaxWidth()) {
             if (chosen.isEmpty()) {
                 Row(
@@ -925,7 +933,7 @@ class DashboardActivity : ComponentActivity() {
                 }
             } else {
                 val rows = chosen.chunked(3)
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(rowSpacing)) {
                     rows.forEach { row ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             for (colIdx in 0 until 3) {
@@ -935,7 +943,7 @@ class DashboardActivity : ComponentActivity() {
                                         AppCard(
                                             item = AppItem(app.label, app.packageName, "", false),
                                             icon = remember(app.packageName, app.icon) { app.icon.asImageBitmap() },
-                                            cardHeight = 128.dp,
+                                            cardHeight = cardHeight,
                                             columns = 3,
                                             showBorder = true,
                                             grayscale = grayscaleIcons,
@@ -974,7 +982,7 @@ class DashboardActivity : ComponentActivity() {
     }
 
     @Composable private fun AppPicker() {
-        val initialFavorites = rememberSaveable { favorites.distinct().take(6) }
+        val initialFavorites = rememberSaveable { favorites.distinct().take(maxClassicFavorites) }
         var chosen by rememberSaveable { mutableStateOf(initialFavorites) }
         val installedPkgs = remember(apps) { apps.map { it.packageName }.toSet() }
         val unresolvedSaved = remember(initialFavorites, chosen, installedPkgs, appsLoaded) {
@@ -987,7 +995,7 @@ class DashboardActivity : ComponentActivity() {
             textContentColor = InkTheme.Ink,
             title = {
                 Column {
-                    Text("常用應用（最多六個）", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Text("常用應用（最多九個）", fontSize = 18.sp, fontWeight = FontWeight.Bold)
                     if (!appsLoaded) {
                         Text("正在掃描已安裝應用程式…", fontSize = 12.sp, color = InkTheme.SubInk)
                     }
@@ -1031,7 +1039,7 @@ class DashboardActivity : ComponentActivity() {
                                     role = Role.Checkbox,
                                     onValueChange = { yes ->
                                         if (!yes) chosen = chosen - app.packageName
-                                        else if (chosen.size < 6) chosen = chosen + app.packageName
+                                        else if (chosen.size < maxClassicFavorites) chosen = chosen + app.packageName
                                         else message("請先取消一個 App，再加入新的。")
                                     }
                                 )
