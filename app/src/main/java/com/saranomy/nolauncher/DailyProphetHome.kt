@@ -1,0 +1,633 @@
+// molauncher contributors: added for 888theme Daily Prophet home layout, 2026-12-17. SPDX-License-Identifier: Apache-2.0
+package com.saranomy.nolauncher
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+data class ProphetSlotUi(
+    val token: String,
+    val title: String,
+    val subtitle: String,
+    val iconKey: ProphetIconKey,
+    val appIcon: ImageBitmap?
+)
+
+private val ProphetInk = Color(0xFF111111)
+private val ProphetSubInk = Color(0xFF444444)
+private val ProphetRule = Color(0xFF222222)
+private val ProphetGrayscale = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
+
+@Composable
+fun DailyProphetHome(
+    now: ZonedDateTime,
+    batteryPct: Int,
+    batteryCharging: Boolean,
+    wifiConnected: Boolean,
+    quoteOffset: Int,
+    slots: List<ProphetSlotUi>,
+    useLineArt: Boolean,
+    editionDeviceName: String,
+    onOpenDateSettings: () -> Unit,
+    onCycleQuote: () -> Unit,
+    onSlotClick: (ProphetSlotUi) -> Unit,
+    onSlotLongClick: (Int, ProphetSlotUi) -> Unit,
+    onEmptySlotClick: () -> Unit,
+    onOpenThemeSettings: () -> Unit
+) {
+    Surface(color = Color.White, modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 10.dp, vertical = 10.dp)
+                .drawNewspaperFrame()
+                .padding(horizontal = 14.dp, vertical = 10.dp)
+        ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                ProphetStatusStrip(
+                    batteryPct = batteryPct,
+                    batteryCharging = batteryCharging,
+                    wifiConnected = wifiConnected
+                )
+                HorizontalDivider(thickness = 1.dp, color = ProphetRule)
+                Spacer(Modifier.height(6.dp))
+
+                ProphetMasthead()
+                Spacer(Modifier.height(6.dp))
+                ProphetDoubleRule()
+                Spacer(Modifier.height(8.dp))
+
+                ProphetTimeSection(
+                    now = now,
+                    quoteOffset = quoteOffset,
+                    onOpenDateSettings = onOpenDateSettings,
+                    onCycleQuote = onCycleQuote
+                )
+                Spacer(Modifier.height(10.dp))
+
+                ProphetAppsSectionHeader()
+                Spacer(Modifier.height(8.dp))
+
+                ProphetAppGrid(
+                    slots = slots,
+                    useLineArt = useLineArt,
+                    onSlotClick = onSlotClick,
+                    onSlotLongClick = onSlotLongClick,
+                    onEmptySlotClick = onEmptySlotClick,
+                    modifier = Modifier.weight(1f)
+                )
+
+                Spacer(Modifier.height(8.dp))
+                ProphetFooter(
+                    editionDeviceName = editionDeviceName,
+                    onOpenThemeSettings = onOpenThemeSettings
+                )
+            }
+        }
+    }
+}
+
+private fun Modifier.drawNewspaperFrame(): Modifier = drawBehind {
+    val outerStroke = 1.1.dp.toPx()
+    val innerOffset = 3.5.dp.toPx()
+    val innerStroke = 1.8.dp.toPx()
+    val cornerSize = 10.dp.toPx()
+
+    // Outer thin border
+    drawRect(
+        color = ProphetInk,
+        topLeft = Offset.Zero,
+        size = size,
+        style = androidx.compose.ui.graphics.drawscope.Stroke(width = outerStroke)
+    )
+    // Inner thick border
+    drawRect(
+        color = ProphetInk,
+        topLeft = Offset(innerOffset, innerOffset),
+        size = androidx.compose.ui.geometry.Size(
+            (size.width - innerOffset * 2).coerceAtLeast(0f),
+            (size.height - innerOffset * 2).coerceAtLeast(0f)
+        ),
+        style = androidx.compose.ui.graphics.drawscope.Stroke(width = innerStroke)
+    )
+    // Four newspaper corner ornaments
+    val cStroke = 1.dp.toPx()
+    val cPad = innerOffset + 3.dp.toPx()
+    val corners = listOf(
+        Offset(cPad, cPad),
+        Offset(size.width - cPad - cornerSize, cPad),
+        Offset(cPad, size.height - cPad - cornerSize),
+        Offset(size.width - cPad - cornerSize, size.height - cPad - cornerSize)
+    )
+    for (tl in corners) {
+        drawRect(
+            color = ProphetInk,
+            topLeft = tl,
+            size = androidx.compose.ui.geometry.Size(cornerSize, cornerSize),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = cStroke)
+        )
+    }
+}
+
+@Composable
+private fun ProphetStatusStrip(
+    batteryPct: Int,
+    batteryCharging: Boolean,
+    wifiConnected: Boolean
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = "NO. 9¾ · 魔法部特刊",
+            fontFamily = FontFamily.Serif,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.Medium,
+            color = ProphetSubInk,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        val netLabel = if (wifiConnected) "Wi-Fi" else "離線"
+        val pctLabel = if (batteryPct >= 0) "$batteryPct%" else "--%"
+        val chargePrefix = if (batteryCharging) "⚡" else ""
+        Text(
+            text = "$netLabel $chargePrefix$pctLabel",
+            fontFamily = FontFamily.Serif,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = ProphetInk
+        )
+        Spacer(Modifier.width(5.dp))
+        ProphetBatteryIcon(
+            percent = if (batteryPct >= 0) batteryPct else 0,
+            charging = batteryCharging,
+            modifier = Modifier.size(width = 20.dp, height = 11.dp),
+            tint = ProphetInk
+        )
+    }
+}
+
+@Composable
+private fun ProphetMasthead() {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        ProphetCrestIcon(modifier = Modifier.size(22.dp), tint = ProphetInk)
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = "THE DAILY PROPHET",
+            fontFamily = FontFamily.Serif,
+            fontSize = 29.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 1.6.sp,
+            color = ProphetInk,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(Modifier.height(3.dp))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .background(ProphetInk)
+                    .padding(horizontal = 8.dp, vertical = 2.dp)
+            ) {
+                Text(
+                    text = "預言家日報",
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    letterSpacing = 1.sp
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = "魔法界最具權威的閱讀首頁",
+                fontFamily = FontFamily.Serif,
+                fontStyle = FontStyle.Italic,
+                fontSize = 12.sp,
+                color = ProphetSubInk,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun ProphetDoubleRule() {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        HorizontalDivider(thickness = 2.dp, color = ProphetInk)
+        Spacer(Modifier.height(2.dp))
+        HorizontalDivider(thickness = 0.8.dp, color = ProphetInk)
+    }
+}
+
+@Composable
+private fun ProphetTimeSection(
+    now: ZonedDateTime,
+    quoteOffset: Int,
+    onOpenDateSettings: () -> Unit,
+    onCycleQuote: () -> Unit
+) {
+    val edition = remember(now.monthValue) { DailyProphetRules.seasonEdition(now.monthValue) }
+    val timeText = remember(now.hour, now.minute) {
+        now.format(DateTimeFormatter.ofPattern("HH:mm"))
+    }
+    val dateText = remember(now.toLocalDate()) {
+        now.format(DateTimeFormatter.ofPattern("yyyy年 M月 d日"))
+    }
+    val weekdayText = remember(now.dayOfWeek) {
+        now.format(DateTimeFormatter.ofPattern("EEEE", Locale.TAIWAN))
+    }
+    val engDateText = remember(now.toLocalDate()) {
+        DailyProphetRules.englishMonthDay(now.toLocalDate())
+    }
+    val quote = remember(now.dayOfYear, quoteOffset) {
+        DailyProphetRules.quoteFor(now.dayOfYear, quoteOffset)
+    }
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "✦ 魔法時刻 · WIZARDING TIME",
+                fontFamily = FontFamily.Serif,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.6.sp,
+                color = ProphetInk,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = edition,
+                fontFamily = FontFamily.Serif,
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.6.sp,
+                color = ProphetSubInk
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.2.dp, ProphetInk)
+                .padding(horizontal = 12.dp, vertical = 10.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onOpenDateSettings
+                    ),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = timeText,
+                    fontFamily = FontFamily.Serif,
+                    fontSize = 46.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = ProphetInk,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    modifier = Modifier.weight(0.45f)
+                )
+                Box(
+                    modifier = Modifier
+                        .padding(horizontal = 10.dp)
+                        .width(1.dp)
+                        .height(50.dp)
+                        .background(Color(0xFF777777))
+                )
+                Column(
+                    modifier = Modifier.weight(0.55f),
+                    horizontalAlignment = Alignment.End
+                ) {
+                    Text(
+                        text = dateText,
+                        fontFamily = FontFamily.Serif,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = ProphetInk,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .border(1.dp, ProphetSubInk)
+                                .padding(horizontal = 6.dp, vertical = 1.dp)
+                        ) {
+                            Text(
+                                text = weekdayText,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = ProphetInk
+                            )
+                        }
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = engDateText,
+                            fontFamily = FontFamily.Serif,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = ProphetSubInk
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+            DashedRule()
+            Spacer(Modifier.height(6.dp))
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onCycleQuote
+                    ),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = quote,
+                    fontFamily = FontFamily.Serif,
+                    fontStyle = FontStyle.Italic,
+                    fontSize = 12.sp,
+                    color = ProphetSubInk,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(Modifier.width(6.dp))
+                ProphetRefreshIcon(modifier = Modifier.size(14.dp), tint = ProphetSubInk)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DashedRule() {
+    Canvas(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(1.dp)
+    ) {
+        drawLine(
+            color = Color(0xFF888888),
+            start = Offset(0f, 0f),
+            end = Offset(size.width, 0f),
+            strokeWidth = 1.dp.toPx(),
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
+        )
+    }
+}
+
+@Composable
+private fun ProphetAppsSectionHeader() {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        HorizontalDivider(thickness = 1.dp, color = ProphetInk, modifier = Modifier.weight(1f))
+        Text(
+            text = "  ✦ 魔法程式目錄 · APPS ✦  ",
+            fontFamily = FontFamily.Serif,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.8.sp,
+            color = ProphetInk
+        )
+        HorizontalDivider(thickness = 1.dp, color = ProphetInk, modifier = Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun ProphetAppGrid(
+    slots: List<ProphetSlotUi>,
+    useLineArt: Boolean,
+    onSlotClick: (ProphetSlotUi) -> Unit,
+    onSlotLongClick: (Int, ProphetSlotUi) -> Unit,
+    onEmptySlotClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        for (rowIdx in 0 until 3) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                for (colIdx in 0 until 3) {
+                    val slotIdx = rowIdx * 3 + colIdx
+                    val slot = slots.getOrNull(slotIdx)
+                    ProphetAppTile(
+                        slot = slot,
+                        useLineArt = useLineArt,
+                        onClick = {
+                            if (slot != null) onSlotClick(slot) else onEmptySlotClick()
+                        },
+                        onLongClick = {
+                            if (slot != null) onSlotLongClick(slotIdx, slot) else onEmptySlotClick()
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ProphetAppTile(
+    slot: ProphetSlotUi?,
+    useLineArt: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .border(1.1.dp, ProphetInk)
+            .padding(2.5.dp)
+            .border(0.7.dp, Color(0xFF777777))
+            .combinedClickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick,
+                onLongClick = onLongClick
+            )
+            .padding(horizontal = 6.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        if (slot == null) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Text(
+                    text = "+",
+                    fontFamily = FontFamily.Serif,
+                    fontSize = 22.sp,
+                    color = ProphetSubInk
+                )
+                Text(
+                    text = "加入程式",
+                    fontSize = 11.sp,
+                    color = ProphetSubInk
+                )
+            }
+        } else {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                val appIcon = slot.appIcon
+                if (useLineArt || appIcon == null) {
+                    ProphetLineIcon(
+                        key = slot.iconKey,
+                        modifier = Modifier.size(34.dp),
+                        tint = ProphetInk
+                    )
+                } else {
+                    Image(
+                        bitmap = appIcon,
+                        contentDescription = slot.title,
+                        contentScale = ContentScale.Fit,
+                        colorFilter = ProphetGrayscale,
+                        modifier = Modifier.size(36.dp)
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = slot.title,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = ProphetInk,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (slot.subtitle.isNotBlank()) {
+                    Spacer(Modifier.height(1.dp))
+                    Text(
+                        text = slot.subtitle,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = ProphetSubInk,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProphetFooter(
+    editionDeviceName: String,
+    onOpenThemeSettings: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            modifier = Modifier
+                .border(1.dp, ProphetInk)
+                .clickable(onClick = onOpenThemeSettings)
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            ProphetGearIcon(modifier = Modifier.size(13.dp), tint = ProphetInk)
+            Spacer(Modifier.width(5.dp))
+            Text(
+                text = "桌面設定",
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = ProphetInk
+            )
+        }
+        Spacer(Modifier.weight(1f))
+        Text(
+            text = "第 ${BuildConfig.VERSION_CODE} 版 · $editionDeviceName",
+            fontFamily = FontFamily.Serif,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+            color = ProphetSubInk
+        )
+    }
+}

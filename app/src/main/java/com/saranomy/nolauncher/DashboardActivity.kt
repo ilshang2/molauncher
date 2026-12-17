@@ -93,15 +93,25 @@ private fun formatTimezoneChip(now: ZonedDateTime): String {
 
 class DashboardActivity : ComponentActivity() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private lateinit var deskWidget: DeskWidget
+    private val deskWidget by lazy { DeskWidget(this) }
     private val prefs by lazy { getSharedPreferences("dashboard", MODE_PRIVATE) }
+    private val themePrefs by lazy { HomeThemePrefs(this) }
     private var now by mutableStateOf(ZonedDateTime.now())
     private var apps by mutableStateOf(emptyList<DeskApp>())
     private var widgetId by mutableIntStateOf(-1)
     private var pendingProvider by mutableStateOf<ComponentName?>(null)
     private var chooseApps by mutableStateOf(false)
     private var chooseWidget by mutableStateOf(false)
+    private var showThemeSettings by mutableStateOf(false)
+    private var chooseProphetSlots by mutableStateOf(false)
+    private var editingProphetSlot by mutableStateOf<Pair<Int, ProphetSlotUi>?>(null)
     private var favorites by mutableStateOf(emptyList<String>())
+    private var activeThemeId by mutableStateOf(HomeThemeRegistry.ID_CLASSIC)
+    private var fullscreenEnabled by mutableStateOf(false)
+    private var prophetSlots by mutableStateOf(emptyList<String>())
+    private var prophetUseLineArt by mutableStateOf(true)
+    private var prophetQuoteOffset by mutableIntStateOf(0)
+    private var prophetCustomVersion by mutableIntStateOf(0)
     private var weatherRefresh by mutableIntStateOf(0)
     private var widgetRefresh by mutableIntStateOf(0)
     private var batteryPct by mutableIntStateOf(-1)
@@ -128,17 +138,27 @@ class DashboardActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        deskWidget = DeskWidget(this)
         if (savedInstanceState == null) {
             deskWidget.cancel()
             deskWidget.ensureDefault()
         }
         widgetId = if (deskWidget.valid()) deskWidget.id else -1
         favorites = prefs.getString("favorites", null)?.split("|")?.filter { it.isNotBlank() } ?: defaultFavorites
+        activeThemeId = themePrefs.activeThemeId
+        fullscreenEnabled = themePrefs.isFullscreen(HomeThemeRegistry.resolve(activeThemeId))
+        prophetSlots = themePrefs.loadProphetSlots()
+        prophetUseLineArt = themePrefs.prophetUseLineArt
+        prophetQuoteOffset = themePrefs.prophetQuoteOffset
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() { chooseApps = false; chooseWidget = false }
+            override fun handleOnBackPressed() {
+                chooseApps = false
+                chooseWidget = false
+                showThemeSettings = false
+                chooseProphetSlots = false
+                editingProphetSlot = null
+            }
         })
-        setContent { NoLauncherTheme { Desk() } }
+        setContent { NoLauncherTheme(fullscreen = fullscreenEnabled) { Desk() } }
     }
 
     override fun onStart() {
@@ -169,20 +189,41 @@ class DashboardActivity : ComponentActivity() {
         now = ZonedDateTime.now()
         refreshDeviceStatus()
         grayscaleIcons = LauncherPrefs(this).grayscaleIcons
+        applySystemBarsMode(window, window.decorView, fullscreenEnabled)
         if (!deskWidget.valid()) deskWidget.ensureDefault()
         widgetId = if (deskWidget.valid()) deskWidget.id else -1
         scope.launch {
-            apps = withContext(Dispatchers.IO) {
+            val loaded = withContext(Dispatchers.IO) {
                 packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
                     .filter { it.activityInfo.packageName !in setOf(packageName, "com.saranomy.nolauncher", "com.saranomy.nolauncher.wave") }
                     .distinctBy { it.activityInfo.packageName }
                     .mapNotNull { ri -> runCatching { DeskApp(ri.activityInfo.packageName, ri.loadLabel(packageManager).toString(), ri.loadIcon(packageManager).toBitmap(160, 160)) }.getOrNull() }
                     .sortedBy { it.label }
             }
+            apps = loaded
+            if (!themePrefs.hasProphetSlots() && loaded.isNotEmpty()) {
+                val seeded = DailyProphetRules.initialSlots(loaded.map { it.packageName }.toSet(), favorites)
+                themePrefs.saveProphetSlots(seeded)
+                prophetSlots = seeded
+            }
         }
     }
 
-    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); chooseApps = false; chooseWidget = false }
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            applySystemBarsMode(window, window.decorView, fullscreenEnabled)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        chooseApps = false
+        chooseWidget = false
+        showThemeSettings = false
+        chooseProphetSlots = false
+        editingProphetSlot = null
+    }
     override fun onStop() {
         clockJob?.cancel()
         runCatching { unregisterReceiver(systemReceiver) }
@@ -278,26 +319,168 @@ class DashboardActivity : ComponentActivity() {
         }
     }
 
+    private fun selectTheme(spec: HomeThemeSpec) {
+        activeThemeId = spec.id
+        themePrefs.activeThemeId = spec.id
+        fullscreenEnabled = themePrefs.isFullscreen(spec)
+    }
+
+    private fun editionDeviceName(): String {
+        val model = Build.MODEL.orEmpty()
+        val lower = model.lowercase(Locale.ROOT)
+        return if ("momo" in lower || "epd108" in lower || "rk3566" in lower) "momoBOOK"
+        else model.ifBlank { "momoBOOK" }
+    }
+
+    private fun buildProphetSlotsUi(): List<ProphetSlotUi> {
+        val appMap = apps.associateBy { it.packageName }
+        return prophetSlots.mapNotNull { token ->
+            val shortcut = ProphetActions.find(token)
+            if (shortcut != null) {
+                ProphetSlotUi(
+                    token = token,
+                    title = themePrefs.customTitle(token) ?: shortcut.label,
+                    subtitle = themePrefs.customSubtitle(token) ?: shortcut.subtitle,
+                    iconKey = themePrefs.customIconKey(token) ?: shortcut.icon,
+                    appIcon = null
+                )
+            } else {
+                val app = appMap[token] ?: return@mapNotNull null
+                ProphetSlotUi(
+                    token = token,
+                    title = themePrefs.customTitle(token) ?: app.label,
+                    subtitle = themePrefs.customSubtitle(token) ?: DailyProphetRules.defaultSubtitle(token, app.label),
+                    iconKey = themePrefs.customIconKey(token) ?: DailyProphetRules.defaultIconKey(token, app.label),
+                    appIcon = app.icon.asImageBitmap()
+                )
+            }
+        }.take(9)
+    }
+
+    private fun launchProphetSlot(slot: ProphetSlotUi) {
+        when (slot.token) {
+            ProphetActions.ALL_APPS -> startActivity(Intent(this, NoLauncher::class.java))
+            ProphetActions.THEME_SETTINGS -> showThemeSettings = true
+            ProphetActions.DATE_SETTINGS -> openDateSettings()
+            else -> openApp(slot.token)
+        }
+    }
+
+    private fun moveProphetSlot(index: Int, delta: Int) {
+        val list = prophetSlots.toMutableList()
+        val target = (index + delta).coerceIn(0, list.lastIndex)
+        if (index !in list.indices || target == index) return
+        val item = list.removeAt(index)
+        list.add(target, item)
+        prophetSlots = list
+        themePrefs.saveProphetSlots(list)
+    }
+
     @Composable private fun Desk() {
-        Surface(color = Color.White, modifier = Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-                TopHeader()
-                HorizontalDivider(thickness = 2.dp, color = InkTheme.HeaderRule)
-                Column(
-                    Modifier.weight(1f).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    Spacer(Modifier.height(0.dp))
-                    Hero()
-                    WidgetCard()
-                    HorizontalDivider(thickness = 2.dp, color = InkTheme.HeaderRule)
-                    FavoritesDock()
-                    Spacer(Modifier.height(8.dp))
+        val activeTheme = HomeThemeRegistry.resolve(activeThemeId)
+        val slotUiList = remember(prophetSlots, apps, prophetCustomVersion) { buildProphetSlotsUi() }
+
+        when (activeTheme.id) {
+            HomeThemeRegistry.ID_DAILY_PROPHET -> {
+                DailyProphetHome(
+                    now = now,
+                    batteryPct = batteryPct,
+                    batteryCharging = batteryCharging,
+                    wifiConnected = wifiConnected,
+                    quoteOffset = prophetQuoteOffset,
+                    slots = slotUiList,
+                    useLineArt = prophetUseLineArt,
+                    editionDeviceName = editionDeviceName(),
+                    onOpenDateSettings = ::openDateSettings,
+                    onCycleQuote = {
+                        prophetQuoteOffset += 1
+                        themePrefs.prophetQuoteOffset = prophetQuoteOffset
+                        now = ZonedDateTime.now()
+                        refreshDeviceStatus()
+                    },
+                    onSlotClick = ::launchProphetSlot,
+                    onSlotLongClick = { idx, slot -> editingProphetSlot = idx to slot },
+                    onEmptySlotClick = { chooseProphetSlots = true },
+                    onOpenThemeSettings = { showThemeSettings = true }
+                )
+            }
+            else -> {
+                Surface(color = Color.White, modifier = Modifier.fillMaxSize()) {
+                    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
+                        TopHeader()
+                        HorizontalDivider(thickness = 2.dp, color = InkTheme.HeaderRule)
+                        Column(
+                            Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            Spacer(Modifier.height(0.dp))
+                            Hero()
+                            WidgetCard()
+                            HorizontalDivider(thickness = 2.dp, color = InkTheme.HeaderRule)
+                            FavoritesDock()
+                            Spacer(Modifier.height(8.dp))
+                        }
+                    }
                 }
             }
         }
         if (chooseApps) AppPicker()
         if (chooseWidget) WidgetPicker()
+        if (showThemeSettings) {
+            Theme888SettingsDialog(
+                activeTheme = activeTheme,
+                fullscreenEnabled = fullscreenEnabled,
+                prophetUseLineArt = prophetUseLineArt,
+                prophetSlotCount = slotUiList.size,
+                onSelectTheme = ::selectTheme,
+                onToggleFullscreen = { enabled ->
+                    fullscreenEnabled = enabled
+                    themePrefs.setFullscreen(activeTheme.id, enabled)
+                },
+                onToggleProphetLineArt = { enabled ->
+                    prophetUseLineArt = enabled
+                    themePrefs.prophetUseLineArt = enabled
+                },
+                onOpenProphetPicker = { chooseProphetSlots = true },
+                onOpenClassicFavorites = { chooseApps = true },
+                onOpenWidgetPicker = { chooseWidget = true },
+                onOpenAllApps = { startActivity(Intent(this@DashboardActivity, NoLauncher::class.java)) },
+                onOpenSystemSettings = { openApp("com.android.settings") },
+                onDismiss = { showThemeSettings = false }
+            )
+        }
+        if (chooseProphetSlots) {
+            ProphetSlotPickerDialog(
+                apps = apps,
+                currentSlots = prophetSlots,
+                onLimitReached = { message("最多只能選擇九個魔法程式。") },
+                onSave = { chosen ->
+                    prophetSlots = chosen
+                    themePrefs.saveProphetSlots(chosen)
+                    chooseProphetSlots = false
+                },
+                onDismiss = { chooseProphetSlots = false }
+            )
+        }
+        editingProphetSlot?.let { (idx, slot) ->
+            ProphetSlotEditDialog(
+                slotIndex = idx,
+                totalSlots = slotUiList.size,
+                slot = slot,
+                onMove = { delta -> moveProphetSlot(idx, delta) },
+                onSaveCustom = { title, subtitle, iconKey ->
+                    themePrefs.setSlotCustomization(slot.token, title, subtitle, iconKey)
+                    prophetCustomVersion++
+                },
+                onRemove = {
+                    val updated = prophetSlots.filterNot { it == slot.token }
+                    prophetSlots = updated
+                    themePrefs.saveProphetSlots(updated)
+                },
+                onOpenPicker = { chooseProphetSlots = true },
+                onDismiss = { editingProphetSlot = null }
+            )
+        }
     }
 
     @Composable private fun TopHeader() {
@@ -317,6 +500,8 @@ class DashboardActivity : ComponentActivity() {
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
+            HeaderAction("主題") { showThemeSettings = true }
+            Box(Modifier.padding(horizontal = 2.dp).width(1.5.dp).height(14.dp).background(InkTheme.Divider))
             HeaderAction("重新整理") { now = ZonedDateTime.now(); refreshDeviceStatus(); weatherRefresh++; widgetRefresh++ }
             Box(Modifier.padding(horizontal = 2.dp).width(1.5.dp).height(14.dp).background(InkTheme.Divider))
             HeaderAction("全部 App") { startActivity(Intent(this@DashboardActivity, NoLauncher::class.java)) }
