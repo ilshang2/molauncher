@@ -601,7 +601,7 @@ fun StandbyGalleryDialog(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 360.dp),
+                        .heightIn(max = 440.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(rows, key = { row -> row.joinToString("|") { it.id } }) { row ->
