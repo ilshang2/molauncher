@@ -1,49 +1,79 @@
 // molauncher contributors: shared bounded HTTP client and pure-Kotlin JSON parser, 2026-12-17. SPDX-License-Identifier: Apache-2.0
 package com.saranomy.nolauncher
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.atomic.AtomicReference
 
 object NetworkUtil {
     const val DEFAULT_DEADLINE_MS = 12_000L
     const val DEFAULT_MAX_BYTES = 1024 * 1024 // 1 MiB
 
-    fun httpGetBounded(
+    suspend fun httpGetBounded(
         url: String,
         deadlineMs: Long = DEFAULT_DEADLINE_MS,
         maxBytes: Int = DEFAULT_MAX_BYTES
-    ): String {
-        val started = System.currentTimeMillis()
-        val conn = URL(url).openConnection() as HttpURLConnection
-        try {
-            val remaining0 = (deadlineMs - (System.currentTimeMillis() - started)).toInt().coerceAtLeast(1)
-            conn.connectTimeout = minOf(8_000, remaining0)
-            conn.readTimeout = minOf(8_000, remaining0)
-            conn.setRequestProperty("Accept", "application/json")
-            conn.setRequestProperty("User-Agent", "molauncher/1.0")
-            val code = conn.responseCode
-            if (code != 200) throw IOException("HTTP $code from service")
-            val contentLength = conn.contentLengthLong
-            if (contentLength > maxBytes) throw IOException("Response exceeds byte limit ($contentLength)")
-            conn.inputStream.use { input ->
-                val out = ByteArrayOutputStream()
-                val buf = ByteArray(8192)
-                var total = 0
-                while (true) {
-                    val elapsed = System.currentTimeMillis() - started
-                    if (elapsed > deadlineMs) throw IOException("Request exceeded total deadline (${deadlineMs}ms)")
-                    val read = input.read(buf)
-                    if (read <= 0) break
-                    total += read
-                    if (total > maxBytes) throw IOException("Response exceeded byte limit ($maxBytes)")
-                    out.write(buf, 0, read)
+    ): String = withTimeout(deadlineMs) {
+        withContext(Dispatchers.IO) {
+            currentCoroutineContext().ensureActive()
+            val deadlineNs = deadlineMs * 1_000_000L
+            val startedNs = System.nanoTime()
+            val connRef = AtomicReference<HttpURLConnection?>(null)
+            val jobHandle = currentCoroutineContext()[Job]?.invokeOnCompletion { cause ->
+                if (cause != null) {
+                    runCatching { connRef.getAndSet(null)?.disconnect() }
                 }
-                return out.toString(Charsets.UTF_8.name())
             }
-        } finally {
-            conn.disconnect()
+            val conn = URL(url).openConnection() as HttpURLConnection
+            connRef.set(conn)
+            try {
+                val remainingMs = ((deadlineNs - (System.nanoTime() - startedNs)) / 1_000_000L).toInt().coerceAtLeast(1)
+                conn.connectTimeout = minOf(4_000, remainingMs)
+                conn.readTimeout = minOf(6_000, remainingMs)
+                conn.setRequestProperty("Accept", "application/json")
+                conn.setRequestProperty("User-Agent", "molauncher/1.0")
+                val code = conn.responseCode
+                currentCoroutineContext().ensureActive()
+                if (System.nanoTime() - startedNs > deadlineNs) {
+                    throw IOException("Request exceeded total deadline (${deadlineMs}ms)")
+                }
+                if (code != 200) throw IOException("HTTP $code from service")
+                val contentLength = conn.contentLengthLong
+                if (contentLength > maxBytes) throw IOException("Response exceeds byte limit ($contentLength)")
+                conn.inputStream.use { input ->
+                    val out = ByteArrayOutputStream()
+                    val buf = ByteArray(8192)
+                    var total = 0
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        if (System.nanoTime() - startedNs > deadlineNs) {
+                            throw IOException("Request exceeded total deadline (${deadlineMs}ms)")
+                        }
+                        val read = input.read(buf)
+                        if (System.nanoTime() - startedNs > deadlineNs) {
+                            throw IOException("Request exceeded total deadline (${deadlineMs}ms)")
+                        }
+                        if (read == -1) break
+                        if (read == 0) continue
+                        total += read
+                        if (total > maxBytes) throw IOException("Response exceeded byte limit ($maxBytes)")
+                        out.write(buf, 0, read)
+                    }
+                    out.toString(Charsets.UTF_8.name())
+                }
+            } finally {
+                jobHandle?.dispose()
+                connRef.set(null)
+                conn.disconnect()
+            }
         }
     }
 }
@@ -56,13 +86,18 @@ data class JsonObj(val fields: Map<String, JsonVal>) : JsonVal {
     fun str(key: String): String? = (fields[key] as? JsonStr)?.value
     fun bool(key: String): Boolean? = (fields[key] as? JsonBool)?.value
     fun num(key: String): Double? = when (val v = fields[key]) {
-        is JsonNum -> v.value
-        is JsonStr -> v.value.toDoubleOrNull()
+        is JsonNum -> v.value.takeIf { it.isFinite() }
+        is JsonStr -> v.value.trim().toDoubleOrNull()?.takeIf { it.isFinite() }
         else -> null
     }
     fun intVal(key: String): Int? = when (val v = fields[key]) {
-        is JsonNum -> if (v.value.isFinite() && v.value % 1.0 == 0.0) v.value.toInt() else null
-        is JsonStr -> v.value.toIntOrNull()
+        is JsonNum -> if (
+            v.value.isFinite() &&
+            v.value % 1.0 == 0.0 &&
+            v.value >= Int.MIN_VALUE.toDouble() &&
+            v.value <= Int.MAX_VALUE.toDouble()
+        ) v.value.toInt() else null
+        is JsonStr -> v.value.trim().toIntOrNull()
         else -> null
     }
 }
@@ -78,7 +113,8 @@ object MiniJson {
     private const val MAX_DEPTH = 32
 
     fun parse(raw: String): JsonVal {
-        val parser = Parser(raw)
+        val clean = if (raw.startsWith("\uFEFF")) raw.substring(1) else raw
+        val parser = Parser(clean)
         val value = parser.readValue(0)
         parser.skipWhitespace()
         if (!parser.eof()) throw IllegalArgumentException("Unexpected trailing JSON content")
@@ -97,7 +133,10 @@ object MiniJson {
         fun eof(): Boolean = pos >= s.length
 
         fun skipWhitespace() {
-            while (pos < s.length && s[pos] in charArrayOf(' ', '\t', '\r', '\n')) pos++
+            while (pos < s.length) {
+                val c = s[pos]
+                if (c == ' ' || c == '\t' || c == '\r' || c == '\n') pos++ else break
+            }
         }
 
         fun readValue(depth: Int): JsonVal {
@@ -179,8 +218,18 @@ object MiniJson {
                             't' -> sb.append('\t')
                             'u' -> {
                                 if (pos + 4 > s.length) throw IllegalArgumentException("Invalid unicode escape")
-                                val hex = s.substring(pos, pos + 4)
-                                sb.append(hex.toInt(16).toChar())
+                                var codePoint = 0
+                                for (i in 0 until 4) {
+                                    val c = s[pos + i]
+                                    val digit = when (c) {
+                                        in '0'..'9' -> c - '0'
+                                        in 'a'..'f' -> c - 'a' + 10
+                                        in 'A'..'F' -> c - 'A' + 10
+                                        else -> throw IllegalArgumentException("Invalid unicode hex char '$c'")
+                                    }
+                                    codePoint = (codePoint shl 4) or digit
+                                }
+                                sb.append(codePoint.toChar())
                                 pos += 4
                             }
                             else -> throw IllegalArgumentException("Invalid escape '\\$esc'")
@@ -215,18 +264,27 @@ object MiniJson {
         private fun readNumber(): JsonNum {
             val start = pos
             if (s[pos] == '-') pos++
-            while (pos < s.length && s[pos] in '0'..'9') pos++
+            if (pos >= s.length || s[pos] !in '0'..'9') throw IllegalArgumentException("Invalid number at $start")
+            if (s[pos] == '0') {
+                pos++
+                if (pos < s.length && s[pos] in '0'..'9') throw IllegalArgumentException("Leading zero in number at $start")
+            } else {
+                while (pos < s.length && s[pos] in '0'..'9') pos++
+            }
             if (pos < s.length && s[pos] == '.') {
                 pos++
+                if (pos >= s.length || s[pos] !in '0'..'9') throw IllegalArgumentException("Invalid fraction at $start")
                 while (pos < s.length && s[pos] in '0'..'9') pos++
             }
             if (pos < s.length && (s[pos] == 'e' || s[pos] == 'E')) {
                 pos++
                 if (pos < s.length && (s[pos] == '+' || s[pos] == '-')) pos++
+                if (pos >= s.length || s[pos] !in '0'..'9') throw IllegalArgumentException("Invalid exponent at $start")
                 while (pos < s.length && s[pos] in '0'..'9') pos++
             }
             val num = s.substring(start, pos).toDoubleOrNull()
-                ?: throw IllegalArgumentException("Invalid number at $start")
+                ?.takeIf { it.isFinite() }
+                ?: throw IllegalArgumentException("Invalid or infinite number at $start")
             return JsonNum(num)
         }
     }

@@ -148,8 +148,33 @@ class RocCalendarRulesTest {
         }
     }
 
-    @Test fun cachedScheduleParserRejectsIncompleteOrCorruptPayload() {
+    @Test fun cachedScheduleParserRoundTripsValidYearAndRejectsIncompleteOrCorruptPayload() {
         assertNull(RocCalendarRules.parseCachedSchedule("not-json", 2026, null, 0L))
         assertNull(RocCalendarRules.parseCachedSchedule("""[{"d":"2026-01-01","h":true,"s":"元旦","m":false}]""", 2026, null, 0L))
+
+        val sb = StringBuilder("[")
+        var cur = LocalDate.of(2026, 1, 1)
+        val end = LocalDate.of(2026, 12, 31)
+        var first = true
+        while (!cur.isAfter(end)) {
+            if (!first) sb.append(',')
+            first = false
+            val isJan1 = cur == LocalDate.of(2026, 1, 1)
+            sb.append("""{"d":"$cur","h":$isJan1,"s":"${if (isJan1) "開國紀念日" else ""}","m":false}""")
+            cur = cur.plusDays(1)
+        }
+        sb.append(']')
+        val roundTripped = RocCalendarRules.parseCachedSchedule(sb.toString(), 2026, RocCalendarRules.SOURCE_NTPC, 1234L)
+        assertNotNull(roundTripped)
+        assertEquals(365, roundTripped!!.days.size)
+        assertEquals(RocCalendarRules.SOURCE_NTPC, roundTripped.source)
+        assertEquals("開國紀念日", roundTripped.days[LocalDate.of(2026, 1, 1)]!!.description)
+    }
+
+    @Test fun ntpcPaginationRejectsExceedingMaxPagesWithoutTermination() {
+        val page = """[{"date":"20260101","year":"2026","name":"元旦","isholiday":"是"}]"""
+        assertThrows(IOException::class.java) {
+            RocCalendarRules.parseNtpcPages(listOf(page, page), 2026, 1000L, maxPages = 2)
+        }
     }
 }

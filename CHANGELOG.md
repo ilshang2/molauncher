@@ -23,10 +23,12 @@ All notable changes to `tbdavid2019/molauncher` will be documented in this file.
 - **天氣備援機制與共用網路層（`NetworkUtil.kt`、`Weather.kt`、`WeatherPanel.kt`）**：
   - `WeatherRepository` 維持 `Open-Meteo` 為主，當主服務失敗或逾時時自動切換至 `wttr.in` 備援（含修正 WWO 雨／雨夾雪代碼對應與觀測時間新鮮度檢查），並透過 Activity 層級 `WeatherCoordinator` 避免分鐘跳動或切換主題中斷請求。
   - 新增 `NetworkUtil` 限制 HTTP 總逾時與回應大小上限（1 MiB），並以純 Kotlin `MiniJson` 進行可測性解析。
-- **Code Review 穩定性修復（P0／P1）**：
+- **Code Review 穩定性修復（雙輪 `omp` ＋ `opencode` 審查 P0／P1 全數清零）**：
   - 修復應用清單尚未掃描完成時開啟選擇器可能誤刪已存捷徑的問題（載入完成前停用儲存並保留未解析套件）；改以 token 配對重排九宮格；新增 `displayCutout` 與短／窄螢幕響應式捲動保護；確保行事曆與應用掃描採單一最新請求不阻塞主執行緒，並於 Activity 重建時保留對話框與編輯草稿。
-- **單元測試（`HomeTheme888Test.kt`、`WeatherRulesTest.kt`、`RocCalendarRulesTest.kt`）**：
-  - 補齊主題解析、季節標籤、語錄輪替、9 格初始配置、預設圖示／副標題對應、`wttr.in`／`Open-Meteo` 原始 JSON 解析與觀測時間測試，以及 `TaiwanCalendar`／政府開放資料補假與補班解析測試（共 27 項測試全數通過 `:app:testDebugUnitTest` 並完成 `:app:assembleDebug`）。
+  - 修復 `DeskWidget.onCreateView` 可空參數與無效 Widget 容錯、`WeatherRules.shouldFetch` 跨午夜失敗退避邏輯、單調時鐘 + `withTimeout` 可取消 HTTP 傳輸、快取寫入移出取消邊界（僅由擁有權請求原子提交）、未帶觀測時間的氣象改標示「更新」而非「現在」、以及 `onResume` 不中斷進行中的小工具綁定交易。
+  - 同步更新 [README.md](README.md)、[docs/SETUP.md](docs/SETUP.md)、[docs/PRIVACY.md](docs/PRIVACY.md) 與 [docs/TESTING.md](docs/TESTING.md)。
+- **單元測試（`HomeTheme888Test.kt`、`WeatherRulesTest.kt`、`RocCalendarRulesTest.kt`、`NetworkUtilTest.kt`）**：
+  - 補齊主題解析、季節標籤、語錄輪替、9 格初始配置、預設圖示／副標題對應、`wttr.in`／`Open-Meteo` 原始 JSON 解析與跨午夜退避、`TaiwanCalendar`／政府開放資料多頁與補假補班解析，以及 `MiniJson` 邊界溢位測試，通過 `:app:testDebugUnitTest` 與 `:app:assembleDebug` 驗證。
 
 ## 2026-12-13
 

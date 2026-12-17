@@ -16,6 +16,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.widget.ImageView
+import android.widget.RemoteViews
 
 /** Generic Android AppWidget host for the e-ink dashboard (defaults to Readest if installed). */
 class DeskWidget(private val activity: Activity) {
@@ -27,7 +28,7 @@ class DeskWidget(private val activity: Activity) {
     private val prefs = activity.getSharedPreferences("reading_widget", Context.MODE_PRIVATE)
     val manager: AppWidgetManager = AppWidgetManager.getInstance(activity)
     val host = object : AppWidgetHost(activity, HOST_ID) {
-        override fun onCreateView(context: Context, appWidgetId: Int, appWidget: AppWidgetProviderInfo): AppWidgetHostView =
+        override fun onCreateView(context: Context, appWidgetId: Int, appWidget: AppWidgetProviderInfo?): AppWidgetHostView =
             DeskWidgetHostView(context)
     }
 
@@ -126,25 +127,29 @@ class DeskWidget(private val activity: Activity) {
         }
     }
 
-    fun view(): AppWidgetHostView = host.createView(activity, id, info())
+    fun view(providerInfo: AppWidgetProviderInfo? = info()): AppWidgetHostView? {
+        if (id == -1 || providerInfo == null) return null
+        return runCatching { host.createView(activity, id, providerInfo) }.getOrNull()
+    }
 }
 
 /** Keeps hosted widget covers/images monochrome on e-ink without overriding widget layout. */
 private class DeskWidgetHostView(context: Context) : AppWidgetHostView(context) {
     private val grayscale = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) })
-    private val beforeDraw = ViewTreeObserver.OnPreDrawListener {
+
+    override fun updateAppWidget(remoteViews: RemoteViews?) {
+        super.updateAppWidget(remoteViews)
         applyGrayscale(this)
-        true
+    }
+
+    override fun onViewAdded(child: View?) {
+        super.onViewAdded(child)
+        if (child != null) applyGrayscale(child)
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        viewTreeObserver.addOnPreDrawListener(beforeDraw)
-    }
-
-    override fun onDetachedFromWindow() {
-        viewTreeObserver.removeOnPreDrawListener(beforeDraw)
-        super.onDetachedFromWindow()
+        applyGrayscale(this)
     }
 
     private fun applyGrayscale(view: View) {

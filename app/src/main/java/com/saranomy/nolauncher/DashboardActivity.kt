@@ -97,7 +97,8 @@ private fun formatTimezoneChip(now: ZonedDateTime): String {
 }
 
 class DashboardActivity : ComponentActivity() {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val scopeExceptionHandler = CoroutineExceptionHandler { _, _ -> }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + scopeExceptionHandler)
     private val deskWidget by lazy { DeskWidget(this) }
     private val prefs by lazy { getSharedPreferences("dashboard", MODE_PRIVATE) }
     private val themePrefs by lazy { HomeThemePrefs(this) }
@@ -132,6 +133,7 @@ class DashboardActivity : ComponentActivity() {
     private var appDiscoveryJob: Job? = null
     private val rocInFlight = mutableMapOf<Int, Job>()
     private val rocGeneration = mutableMapOf<Int, Long>()
+    private val rocLastAttempt = mutableMapOf<Int, Long>()
     private val defaultFavorites = listOf("org.koreader.launcher", "com.bilingify.readest", "com.moan.momoeinkreader", "com.android.settings")
 
     private val systemReceiver = object : BroadcastReceiver() {
@@ -150,7 +152,15 @@ class DashboardActivity : ComponentActivity() {
     }
 
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
-        override fun onAvailable(network: Network) = runOnUiThread { updateWifi() }
+        override fun onAvailable(network: Network) = runOnUiThread {
+            val prev = wifiConnected
+            updateWifi()
+            if (!prev && wifiConnected) {
+                rocStates.filterValues { it == RocYearLoadState.FAILED }.keys.forEach { yr ->
+                    ensureRocYearLoaded(yr, force = true)
+                }
+            }
+        }
         override fun onLost(network: Network) = runOnUiThread { updateWifi() }
         override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) = runOnUiThread { updateWifi() }
     }
@@ -162,6 +172,7 @@ class DashboardActivity : ComponentActivity() {
             deskWidget.ensureDefault()
         }
         widgetId = if (deskWidget.valid()) deskWidget.id else -1
+        grayscaleIcons = LauncherPrefs(this).grayscaleIcons
         favorites = prefs.getString("favorites", null)?.split("|")?.filter { it.isNotBlank() } ?: defaultFavorites
         activeThemeId = themePrefs.activeThemeId
         fullscreenEnabled = themePrefs.isFullscreen(HomeThemeRegistry.resolve(activeThemeId))
@@ -174,6 +185,8 @@ class DashboardActivity : ComponentActivity() {
             showThemeSettings = savedInstanceState.getBoolean("dlg_theme", false)
             chooseProphetSlots = savedInstanceState.getBoolean("dlg_prophet_slots", false)
             editingProphetToken = savedInstanceState.getString("dlg_edit_token", null)
+            pendingProvider = savedInstanceState.getString("pending_provider", null)
+                ?.let { ComponentName.unflattenFromString(it) }
         }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -194,12 +207,14 @@ class DashboardActivity : ComponentActivity() {
         outState.putBoolean("dlg_theme", showThemeSettings)
         outState.putBoolean("dlg_prophet_slots", chooseProphetSlots)
         outState.putString("dlg_edit_token", editingProphetToken)
+        outState.putString("pending_provider", pendingProvider?.flattenToString())
     }
 
     override fun onStart() {
         super.onStart()
         runCatching { deskWidget.host.startListening() }
         val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_TIME_TICK)
             addAction(Intent.ACTION_TIME_CHANGED)
             addAction(Intent.ACTION_TIMEZONE_CHANGED)
             addAction(Intent.ACTION_DATE_CHANGED)
@@ -233,8 +248,10 @@ class DashboardActivity : ComponentActivity() {
         grayscaleIcons = LauncherPrefs(this).grayscaleIcons
         applySystemBarsMode(window, window.decorView, fullscreenEnabled)
         ensureRocYearLoaded(now.year, force = false)
-        if (now.monthValue == 12) ensureRocYearLoaded(now.year + 1, force = false)
-        if (!deskWidget.valid()) deskWidget.ensureDefault()
+        if (now.monthValue >= 10) ensureRocYearLoaded(now.year + 1, force = false)
+        if (!deskWidget.valid() && deskWidget.pending == -1 && pendingProvider == null) {
+            deskWidget.ensureDefault()
+        }
         widgetId = if (deskWidget.valid()) deskWidget.id else -1
         refreshAppsInventory()
     }
@@ -244,17 +261,21 @@ class DashboardActivity : ComponentActivity() {
         appDiscoveryJob = scope.launch {
             val loaded = withContext(Dispatchers.IO) {
                 packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
-                    .filter { it.activityInfo.packageName !in setOf(packageName, "com.saranomy.nolauncher", "com.saranomy.nolauncher.wave") }
-                    .distinctBy { it.activityInfo.packageName }
                     .mapNotNull { ri ->
                         runCatching {
+                            val act = ri.activityInfo ?: return@runCatching null
+                            val pkg = act.packageName
+                            if (pkg in setOf(packageName, "com.saranomy.nolauncher", "com.saranomy.nolauncher.wave")) {
+                                return@runCatching null
+                            }
                             DeskApp(
-                                ri.activityInfo.packageName,
+                                pkg,
                                 ri.loadLabel(packageManager).toString(),
                                 ri.loadIcon(packageManager).toBitmap(160, 160)
                             )
                         }.getOrNull()
                     }
+                    .distinctBy { it.packageName }
                     .sortedBy { it.label }
             }
             apps = loaded
@@ -417,12 +438,17 @@ class DashboardActivity : ComponentActivity() {
     }
 
     private fun ensureRocYearLoaded(year: Int, force: Boolean) {
+        val nowMs = System.currentTimeMillis()
         val existingInMemory = rocSchedules[year]
         val existingState = rocStates[year]
-        if (!force && existingInMemory != null && !rocCalendarRepo.shouldFetch(existingInMemory, System.currentTimeMillis(), false)) {
+        if (!force && existingInMemory != null && !rocCalendarRepo.shouldFetch(existingInMemory, nowMs, false)) {
             return
         }
         if (!force && existingState == RocYearLoadState.LOADING && rocInFlight[year]?.isActive == true) {
+            return
+        }
+        val lastTry = rocLastAttempt[year] ?: 0L
+        if (!force && existingInMemory == null && lastTry != 0L && nowMs - lastTry in 0 until WeatherRules.AUTO_COOLDOWN_MS) {
             return
         }
 
@@ -434,6 +460,7 @@ class DashboardActivity : ComponentActivity() {
 
         val gen = (rocGeneration[year] ?: 0L) + 1L
         rocGeneration[year] = gen
+        rocLastAttempt[year] = nowMs
         if (existingInMemory == null) {
             rocStates = rocStates + (year to RocYearLoadState.LOADING)
         }
@@ -447,19 +474,18 @@ class DashboardActivity : ComponentActivity() {
                 rocSchedules = rocSchedules + (year to cached)
                 rocStates = rocStates + (year to RocYearLoadState.LOADED)
             }
-            val nowMs = System.currentTimeMillis()
-            if (rocCalendarRepo.shouldFetch(cached, nowMs, force)) {
-                val fetched = withContext(Dispatchers.IO) {
-                    try {
-                        rocCalendarRepo.fetchYear(year)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        null
-                    }
+            val fetchCheckMs = System.currentTimeMillis()
+            if (rocCalendarRepo.shouldFetch(cached, fetchCheckMs, force)) {
+                val fetched = try {
+                    rocCalendarRepo.fetchYear(year, persist = false)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
                 }
                 if (gen != rocGeneration[year]) return@launch
                 if (fetched != null) {
+                    withContext(Dispatchers.IO) { rocCalendarRepo.save(fetched) }
                     rocSchedules = rocSchedules + (year to fetched)
                     rocStates = rocStates + (year to RocYearLoadState.LOADED)
                 } else if (cached == null && rocSchedules[year] == null) {
@@ -509,7 +535,7 @@ class DashboardActivity : ComponentActivity() {
 
         LaunchedEffect(today) {
             ensureRocYearLoaded(today.year, force = false)
-            if (today.monthValue == 12) ensureRocYearLoaded(today.year + 1, force = false)
+            if (today.monthValue >= 10) ensureRocYearLoaded(today.year + 1, force = false)
         }
 
         LaunchedEffect(fullscreenEnabled, showThemeSettings, chooseApps, chooseWidget, chooseProphetSlots, editingProphetToken) {
@@ -619,8 +645,9 @@ class DashboardActivity : ComponentActivity() {
                 onOpenClassicFavorites = { chooseApps = true },
                 onOpenWidgetPicker = { chooseWidget = true },
                 onRefreshRocCalendar = {
-                    ensureRocYearLoaded(now.year, force = true)
-                    if (now.monthValue == 12) ensureRocYearLoaded(now.year + 1, force = true)
+                    val yearsToRefresh = (rocSchedules.keys + now.year).toSet()
+                    yearsToRefresh.forEach { yr -> ensureRocYearLoaded(yr, force = true) }
+                    if (now.monthValue >= 10) ensureRocYearLoaded(now.year + 1, force = true)
                 },
                 onOpenAllApps = { startActivity(Intent(this@DashboardActivity, NoLauncher::class.java)) },
                 onOpenSystemSettings = { openApp("com.android.settings") },
@@ -645,6 +672,11 @@ class DashboardActivity : ComponentActivity() {
         if (editToken != null) {
             val idx = slotUiList.indexOfFirst { it.token == editToken }
             val slot = slotUiList.getOrNull(idx)
+            LaunchedEffect(editToken, slot, appsLoaded) {
+                if (appsLoaded && slot == null) {
+                    editingProphetToken = null
+                }
+            }
             if (slot != null) {
                 val (defTitle, defSubtitle, defIcon) = remember(editToken, apps) {
                     resolveProphetDefaults(editToken)
@@ -791,9 +823,12 @@ class DashboardActivity : ComponentActivity() {
 
     @Composable private fun WidgetCard() {
         val info = remember(widgetId, widgetRefresh) { deskWidget.info() }
+        val hostView = remember(widgetId, widgetRefresh, info) {
+            if (widgetId >= 0 && info != null) deskWidget.view(info) else null
+        }
         val subtitle = info?.let { "${deskWidget.appLabel(it)} · ${deskWidget.widgetLabel(it)}" } ?: "未選擇小工具"
         SectionCard("繼續閱讀", subtitle, {
-            if (widgetId < 0 || info == null) {
+            if (widgetId < 0 || info == null || hostView == null) {
                 SectionAction("選擇小工具") { chooseWidget = true }
             } else {
                 SectionAction("更換") { chooseWidget = true }
@@ -801,7 +836,7 @@ class DashboardActivity : ComponentActivity() {
                 SectionAction("移除") { deskWidget.remove(userInitiated = true); widgetId = -1 }
             }
         }) {
-            if (widgetId < 0 || info == null) {
+            if (widgetId < 0 || info == null || hostView == null) {
                 Column(Modifier.padding(vertical = 8.dp)) {
                     Text("可將 Readest 閱讀進度或任意系統小工具固定於此。", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = InkTheme.Ink)
                     Spacer(Modifier.height(4.dp))
@@ -809,7 +844,7 @@ class DashboardActivity : ComponentActivity() {
                 }
             } else key(widgetId, widgetRefresh) {
                 AndroidView(factory = {
-                    deskWidget.view().apply {
+                    hostView.apply {
                         setPadding(0, 0, 0, 0)
                         addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
                             if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) {
@@ -885,7 +920,7 @@ class DashboardActivity : ComponentActivity() {
                                     if (app != null) {
                                         AppCard(
                                             item = AppItem(app.label, app.packageName, "", false),
-                                            icon = remember(app.packageName) { app.icon.asImageBitmap() },
+                                            icon = remember(app.packageName, app.icon) { app.icon.asImageBitmap() },
                                             cardHeight = 128.dp,
                                             columns = 3,
                                             showBorder = true,
@@ -925,10 +960,11 @@ class DashboardActivity : ComponentActivity() {
     }
 
     @Composable private fun AppPicker() {
-        var chosen by rememberSaveable { mutableStateOf(favorites.distinct().take(6)) }
+        val initialFavorites = rememberSaveable { favorites.distinct().take(6) }
+        var chosen by rememberSaveable { mutableStateOf(initialFavorites) }
         val installedPkgs = remember(apps) { apps.map { it.packageName }.toSet() }
-        val unresolvedSaved = remember(chosen, installedPkgs, appsLoaded) {
-            if (!appsLoaded) emptyList() else chosen.filter { it !in installedPkgs }
+        val unresolvedSaved = remember(initialFavorites, chosen, installedPkgs, appsLoaded) {
+            if (!appsLoaded) emptyList() else (initialFavorites + chosen).distinct().filter { it !in installedPkgs }
         }
         AlertDialog(
             onDismissRequest = { chooseApps = false },

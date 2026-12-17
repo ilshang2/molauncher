@@ -162,12 +162,12 @@ object DailyProphetRules {
             "koreader" in pkg || "koreader" in name -> "深度閱讀"
             "readest" in pkg || "readest" in name -> "跨端書庫"
             "hyread" in pkg || "hyread" in name -> "圖書館借閱"
-            "readmoo" in pkg || "moo" in name -> "讀墨書房"
+            "readmoo" in pkg || "讀墨" in name -> "讀墨書房"
             "kobo" in pkg || "kobo" in name -> "樂天書城"
             "kindle" in pkg || "kindle" in name -> "全球書庫"
             "dragon.read" in pkg || "番茄" in name -> "小說閱讀"
             "kmxs" in pkg || "七貓" in name -> "藏書閣"
-            "vending" in pkg || "play" in name || "aurora" in pkg -> "魔法商店"
+            "vending" in pkg || "aurora" in pkg || "play 商店" in name || "play store" in name -> "魔法商店"
             "localsend" in pkg || "localsend" in name -> "飛路傳書"
             "einkbro" in pkg || "browser" in pkg || "chrome" in pkg -> "墨水瀏覽"
             "magisk" in pkg || "magisk" in name -> "核心管理"
@@ -190,7 +190,7 @@ object DailyProphetRules {
             "readest" in pkg || "readest" in name -> ProphetIconKey.BOOKMARK
             "koreader" in pkg || "koreader" in name -> ProphetIconKey.FLASK
             "momo" in pkg || "hyread" in pkg || "kobo" in pkg || "readmoo" in pkg || "kindle" in pkg || "reader" in pkg || "book" in pkg -> ProphetIconKey.BOOK
-            "vending" in pkg || "aurora" in pkg || "play" in name -> ProphetIconKey.WAND
+            "vending" in pkg || "aurora" in pkg || "play 商店" in name || "play store" in name -> ProphetIconKey.WAND
             "localsend" in pkg || "einkbro" in pkg || "browser" in pkg || "chrome" in pkg -> ProphetIconKey.COMPASS
             "float" in pkg || "懸浮" in name -> ProphetIconKey.CRYSTAL
             pkg == "com.android.settings" || name == "設定" || name == "settings" -> ProphetIconKey.GEAR_SUN

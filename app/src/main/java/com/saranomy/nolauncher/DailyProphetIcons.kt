@@ -76,7 +76,6 @@ fun ProphetCrestIcon(
 @Composable
 fun ProphetBatteryIcon(
     percent: Int,
-    charging: Boolean,
     modifier: Modifier = Modifier,
     tint: Color = Color(0xFF111111)
 ) {
@@ -111,14 +110,6 @@ fun ProphetBatteryIcon(
                 color = tint,
                 topLeft = Offset(pad, top + pad),
                 size = Size(fillMaxW * clamped, (bodyH - pad * 2f).coerceAtLeast(0f))
-            )
-        }
-        if (charging) {
-            // Small indicator dot at tip
-            drawCircle(
-                color = tint,
-                radius = strokeW,
-                center = Offset(bodyW * 0.5f, h * 0.5f)
             )
         }
     }

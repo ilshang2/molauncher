@@ -3,9 +3,12 @@ package com.saranomy.nolauncher
 
 import android.content.Context
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+import java.time.DateTimeException
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.Year
@@ -125,7 +128,11 @@ object RocCalendarRules {
             val obj = item as? JsonObj ?: throw IOException("Invalid TaiwanCalendar item")
             val dateStr = obj.str("date")?.trim() ?: throw IOException("Missing date")
             if (dateStr.length != 8) throw IOException("Invalid date '$dateStr'")
-            val date = LocalDate.parse(dateStr, DateTimeFormatter.BASIC_ISO_DATE)
+            val date = try {
+                LocalDate.parse(dateStr, DateTimeFormatter.BASIC_ISO_DATE)
+            } catch (e: DateTimeException) {
+                throw IOException("Invalid calendar date '$dateStr'", e)
+            }
             if (date.year != expectedYear) throw IOException("Wrong year ${date.year} in $expectedYear feed")
             if (date in map) throw IOException("Duplicate date $date in TaiwanCalendar feed")
             val isHoliday = obj.bool("isHoliday") ?: throw IOException("Malformed isHoliday for $date")
@@ -145,12 +152,16 @@ object RocCalendarRules {
         return RocYearSchedule(expectedYear, SOURCE_TAIWAN_CALENDAR, now, map)
     }
 
-    fun parseNtpcPages(pages: List<String>, expectedYear: Int, now: Long, pageSize: Int = 500): RocYearSchedule {
+    fun parseNtpcPages(pages: List<String>, expectedYear: Int, now: Long, maxPages: Int = 10): RocYearSchedule {
         if (pages.isEmpty()) throw IOException("No NTPC pages")
         val special = LinkedHashMap<LocalDate, RocCalendarDay>(160)
+        var reachedEnd = false
         for (raw in pages) {
             val arr = MiniJson.parseArray(raw)
-            if (arr.items.isEmpty()) break
+            if (arr.items.isEmpty()) {
+                reachedEnd = true
+                break
+            }
             for (item in arr.items) {
                 val obj = item as? JsonObj ?: throw IOException("Invalid NTPC row")
                 val rowYearStr = obj.str("year")?.trim()
@@ -159,8 +170,13 @@ object RocCalendarRules {
                 }
                 val dateStr = obj.str("date")?.trim() ?: throw IOException("Missing NTPC date")
                 if (dateStr.length != 8) throw IOException("Invalid NTPC date '$dateStr'")
-                val date = LocalDate.parse(dateStr, DateTimeFormatter.BASIC_ISO_DATE)
+                val date = try {
+                    LocalDate.parse(dateStr, DateTimeFormatter.BASIC_ISO_DATE)
+                } catch (e: DateTimeException) {
+                    throw IOException("Invalid NTPC date '$dateStr'", e)
+                }
                 if (date.year != expectedYear) throw IOException("Wrong date year ${date.year} in NTPC $expectedYear feed")
+                if (date in special) throw IOException("Duplicate NTPC date $date")
                 val flag = obj.str("isholiday")?.trim()
                 val isHoliday = when (flag) {
                     "是" -> true
@@ -175,7 +191,7 @@ object RocCalendarRules {
                 val label = when {
                     name.isNotBlank() -> name
                     isMakeup -> "補行上班"
-                    isHoliday && ("補假" in cat || "補假" in desc || "調整放假" in cat) ->
+                    isHoliday && ("補假" in cat || "補假" in desc || "調整放假" in cat || "調整放假" in desc) ->
                         desc.ifBlank { cat }
                     else -> ""
                 }
@@ -186,7 +202,9 @@ object RocCalendarRules {
                     isMakeupWorkday = isMakeup
                 )
             }
-            if (arr.items.size < pageSize) break
+        }
+        if (!reachedEnd && pages.size >= maxPages) {
+            throw IOException("NTPC pagination exceeded $maxPages pages without terminating")
         }
         if (special.isEmpty()) throw IOException("Empty NTPC calendar entries for $expectedYear")
 
@@ -236,12 +254,40 @@ object RocCalendarRules {
 
 class RocCalendarRepository(
     context: Context,
-    private val httpGet: (String) -> String = { url -> NetworkUtil.httpGetBounded(url) },
+    private val httpGet: suspend (String) -> String = { url -> NetworkUtil.httpGetBounded(url) },
     private val clock: () -> Long = { System.currentTimeMillis() }
 ) {
     private val prefs = context.getSharedPreferences("roc_calendar", Context.MODE_PRIVATE)
 
     fun cached(year: Int): RocYearSchedule? {
+        val packed = prefs.getString("schedule_$year", null)
+        if (packed != null) {
+            return runCatching {
+                val obj = MiniJson.parseObject(packed)
+                val arr = obj.arr("days") ?: return null
+                val source = obj.str("source")
+                val fetchedAt = obj.num("fetchedAt")?.toLong() ?: 0L
+                val expectedLength = Year.of(year).length()
+                if (arr.items.size != expectedLength) return null
+                val map = LinkedHashMap<LocalDate, RocCalendarDay>(expectedLength)
+                for (item in arr.items) {
+                    val row = item as? JsonObj ?: return null
+                    val date = LocalDate.parse(row.str("d") ?: return null)
+                    if (date.year != year || date in map) return null
+                    val isHoliday = row.bool("h") ?: return null
+                    val desc = row.str("s").orEmpty()
+                    val isMakeup = row.bool("m") ?: false
+                    map[date] = RocCalendarDay(date, isHoliday, desc, isMakeup)
+                }
+                if (map.size != expectedLength) null
+                else RocYearSchedule(
+                    year,
+                    if (source == RocCalendarRules.SOURCE_NTPC) RocCalendarRules.SOURCE_NTPC else RocCalendarRules.SOURCE_TAIWAN_CALENDAR,
+                    fetchedAt,
+                    map
+                )
+            }.getOrNull()
+        }
         val raw = prefs.getString("days_$year", null) ?: return null
         val source = prefs.getString("source_$year", null)
         val fetchedAt = prefs.getLong("fetched_$year", 0L)
@@ -254,13 +300,15 @@ class RocCalendarRepository(
         return age < 0 || age >= RocCalendarRules.CACHE_MS
     }
 
-    fun fetchYear(year: Int): RocYearSchedule {
+    suspend fun fetchYear(year: Int, persist: Boolean = true): RocYearSchedule {
+        currentCoroutineContext().ensureActive()
         val now = clock()
         val schedule = try {
             val raw = httpGet("https://cdn.jsdelivr.net/gh/ruyut/TaiwanCalendar/data/$year.json")
             RocCalendarRules.parseTaiwanCalendar(raw, year, now)
         } catch (primaryErr: Exception) {
             if (primaryErr is CancellationException) throw primaryErr
+            currentCoroutineContext().ensureActive()
             try {
                 fetchNtpcAllPages(year, now)
             } catch (fallbackErr: Exception) {
@@ -269,24 +317,27 @@ class RocCalendarRepository(
                 throw primaryErr
             }
         }
-        save(schedule)
+        currentCoroutineContext().ensureActive()
+        if (persist) save(schedule)
         return schedule
     }
 
-    private fun fetchNtpcAllPages(year: Int, now: Long): RocYearSchedule {
+    private suspend fun fetchNtpcAllPages(year: Int, now: Long): RocYearSchedule {
         val pageSize = 500
+        val maxPages = 10
         val pages = ArrayList<String>(2)
-        for (page in 0 until 4) {
+        for (page in 0 until maxPages) {
+            currentCoroutineContext().ensureActive()
             val url = "https://data.ntpc.gov.tw/api/datasets/308dcd75-6434-45bc-a95f-584da4fed251/json?%24filter=year%20eq%20$year&page=$page&size=$pageSize"
             val raw = httpGet(url)
             pages.add(raw)
             val arr = MiniJson.parseArray(raw)
-            if (arr.items.size < pageSize) break
+            if (arr.items.isEmpty()) break
         }
-        return RocCalendarRules.parseNtpcPages(pages, year, now, pageSize)
+        return RocCalendarRules.parseNtpcPages(pages, year, now, maxPages)
     }
 
-    private fun save(schedule: RocYearSchedule) {
+    fun save(schedule: RocYearSchedule) {
         val arr = JSONArray()
         schedule.days.values.sortedBy { it.date }.forEach { day ->
             arr.put(
@@ -297,10 +348,13 @@ class RocCalendarRepository(
                     .put("m", day.isMakeupWorkday)
             )
         }
+        val packed = JSONObject()
+            .put("source", schedule.source)
+            .put("fetchedAt", schedule.fetchedAt)
+            .put("days", arr)
+            .toString()
         prefs.edit()
-            .putString("days_${schedule.year}", arr.toString())
-            .putString("source_${schedule.year}", schedule.source)
-            .putLong("fetched_${schedule.year}", schedule.fetchedAt)
+            .putString("schedule_${schedule.year}", packed)
             .apply()
     }
 }

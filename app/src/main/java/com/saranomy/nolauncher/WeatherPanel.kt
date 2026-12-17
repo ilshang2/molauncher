@@ -10,6 +10,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -47,7 +48,7 @@ fun WeatherPanel(
     val data = coordinator.forecast
     val loading = coordinator.loading
     val failed = coordinator.failed
-    var choosing by remember { mutableStateOf(false) }
+    var choosing by rememberSaveable { mutableStateOf(false) }
     val time = now.toInstant().toEpochMilli()
 
     LaunchedEffect(city.key, time / 60_000) {
@@ -98,7 +99,12 @@ fun WeatherPanel(
                 .format(DateTimeFormatter.ofPattern("HH:mm"))
             val range = "${today.low.roundToInt()}–${today.high.roundToInt()}°"
             val stale = failed || WeatherRules.isObservationStale(today, city, time)
-            val statusLine = if (stale) "$range · 舊觀測 $updated" else "$range · 現在 $updated"
+            val statusLine = when {
+                today.observedAt == null && stale -> "$range · 快取 $updated"
+                today.observedAt == null -> "$range · 更新 $updated"
+                stale -> "$range · 舊觀測 $updated"
+                else -> "$range · 現在 $updated"
+            }
             Text(
                 text = statusLine,
                 fontSize = 12.sp,
@@ -168,8 +174,12 @@ private fun WeatherCityPicker(repository: WeatherRepository, selected: WeatherCi
         text = {
             Column(Modifier.heightIn(max = 430.dp).verticalScroll(rememberScrollState())) {
                 Text("目前：${selected.name}。點選城市即可儲存。", fontSize = 14.sp)
-                Row {
-                    WeatherCity.QUICK.forEach { city -> TextButton(onClick = { onSelect(city) }) { Text(city.name, color = Color.Black) } }
+                Row(Modifier.fillMaxWidth()) {
+                    WeatherCity.QUICK.forEach { city ->
+                        TextButton(onClick = { onSelect(city) }, modifier = Modifier.weight(1f)) {
+                            Text(city.name, color = Color.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
                 }
                 OutlinedTextField(
                     query,
@@ -186,7 +196,7 @@ private fun WeatherCityPicker(repository: WeatherRepository, selected: WeatherCi
                         message = ""
                         scope.launch {
                             try {
-                                results = withContext(Dispatchers.IO) { repository.search(query) }
+                                results = repository.search(query)
                                 if (results.isEmpty()) message = "找不到城市，請嘗試英文名稱。"
                             } catch (e: CancellationException) {
                                 throw e

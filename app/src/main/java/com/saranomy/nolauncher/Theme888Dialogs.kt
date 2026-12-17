@@ -34,6 +34,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -266,13 +267,21 @@ fun ProphetSlotPickerDialog(
     onSave: (List<String>) -> Unit,
     onDismiss: () -> Unit
 ) {
-    // Preserve all saved tokens on open so unresolved/loading packages are never silently erased.
-    var chosen by rememberSaveable { mutableStateOf(currentSlots.distinct().take(9)) }
+    // Preserve initial snapshot so unchecking an unresolved package doesn't make it vanish mid-edit,
+    // and sync seeded slots if discovery completes before the user has edited anything.
+    val initialSlots = rememberSaveable { currentSlots.distinct().take(9) }
+    var chosen by rememberSaveable { mutableStateOf(initialSlots) }
+    var dirty by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(appsLoaded, currentSlots) {
+        if (appsLoaded && !dirty && chosen.isEmpty() && currentSlots.isNotEmpty()) {
+            chosen = currentSlots.distinct().take(9)
+        }
+    }
     val installedSet = remember(apps) { apps.map { it.packageName }.toSet() }
     val shortcutTokens = remember { ProphetActions.ALL.map { it.token }.toSet() }
-    val unresolvedSaved = remember(chosen, installedSet, shortcutTokens, appsLoaded) {
+    val unresolvedSaved = remember(initialSlots, chosen, installedSet, shortcutTokens, appsLoaded) {
         if (!appsLoaded) emptyList()
-        else chosen.filter { it !in installedSet && it !in shortcutTokens }
+        else (initialSlots + chosen).distinct().filter { it !in installedSet && it !in shortcutTokens }
     }
 
     val rows = remember(apps, unresolvedSaved) {
@@ -329,6 +338,7 @@ fun ProphetSlotPickerDialog(
                                 label = row.label,
                                 checked = row.token in chosen,
                                 onToggle = { yes ->
+                                    dirty = true
                                     if (!yes) chosen = chosen - row.token
                                     else if (chosen.size < 9) chosen = chosen + row.token
                                     else onLimitReached()

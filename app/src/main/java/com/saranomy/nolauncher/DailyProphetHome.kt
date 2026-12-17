@@ -96,8 +96,8 @@ fun DailyProphetHome(
                 .drawNewspaperFrame()
                 .padding(horizontal = 14.dp, vertical = 10.dp)
         ) {
-            val fontScale = LocalDensity.current.fontScale
-            val compactVertical = maxHeight < (580.dp * fontScale.coerceAtLeast(1f))
+            val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+            val compactVertical = maxHeight < (660.dp * fontScale)
 
             Column(
                 modifier = if (compactVertical) {
@@ -135,6 +135,7 @@ fun DailyProphetHome(
                     slots = slots,
                     useLineArt = useLineArt,
                     compactVertical = compactVertical,
+                    fontScale = fontScale,
                     onSlotClick = onSlotClick,
                     onSlotLongClick = onSlotLongClick,
                     onEmptySlotClick = onEmptySlotClick,
@@ -225,7 +226,6 @@ private fun ProphetStatusStrip(
         Spacer(Modifier.width(5.dp))
         ProphetBatteryIcon(
             percent = if (batteryPct >= 0) batteryPct else 0,
-            charging = batteryCharging,
             modifier = Modifier.size(width = 20.dp, height = 11.dp),
             tint = ProphetInk
         )
@@ -361,7 +361,8 @@ private fun ProphetTimeSection(
                         onClick = onOpenDateSettings
                     )
             ) {
-                val stackTime = maxWidth < 330.dp || LocalDensity.current.fontScale > 1.35f
+                val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+                val stackTime = maxWidth < (340.dp * fontScale) || fontScale > 1.35f
                 if (stackTime) {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
@@ -477,7 +478,9 @@ private fun DateDetailsColumn(
                     text = weekdayText,
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = ProphetInk
+                    color = ProphetInk,
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
             Spacer(Modifier.width(6.dp))
@@ -486,7 +489,9 @@ private fun DateDetailsColumn(
                 fontFamily = FontFamily.Serif,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
-                color = ProphetSubInk
+                color = ProphetSubInk,
+                maxLines = 1,
+                softWrap = false
             )
         }
         Spacer(Modifier.height(3.dp))
@@ -542,11 +547,13 @@ private fun ProphetAppGrid(
     slots: List<ProphetSlotUi>,
     useLineArt: Boolean,
     compactVertical: Boolean,
+    fontScale: Float,
     onSlotClick: (ProphetSlotUi) -> Unit,
     onSlotLongClick: (ProphetSlotUi) -> Unit,
     onEmptySlotClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val compactRowHeight = (94.dp * fontScale).coerceAtLeast(94.dp)
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -554,7 +561,7 @@ private fun ProphetAppGrid(
         for (rowIdx in 0 until 3) {
             Row(
                 modifier = if (compactVertical) {
-                    Modifier.fillMaxWidth().height(94.dp)
+                    Modifier.fillMaxWidth().height(compactRowHeight)
                 } else {
                     Modifier.fillMaxWidth().weight(1f)
                 },

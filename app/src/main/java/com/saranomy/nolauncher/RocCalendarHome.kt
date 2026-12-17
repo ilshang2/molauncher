@@ -118,7 +118,8 @@ fun RocCalendarHome(
                 .windowInsetsPadding(WindowInsets.displayCutout)
                 .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
-            val compactVertical = maxHeight < (600.dp * LocalDensity.current.fontScale.coerceAtLeast(1f))
+            val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+            val compactVertical = maxHeight < (680.dp * fontScale)
 
             Column(
                 modifier = if (compactVertical) {
@@ -155,15 +156,15 @@ fun RocCalendarHome(
                     displayedMonth = displayedMonth,
                     onPrev = {
                         val nextMonth = displayedMonth.minusMonths(1)
-                        followToday = false
+                        followToday = (nextMonth == YearMonth.from(today))
                         displayedMonthStr = nextMonth.toString()
-                        selectedEpochDay = (if (nextMonth == YearMonth.from(today)) today else nextMonth.atDay(1)).toEpochDay()
+                        selectedEpochDay = (if (followToday) today else nextMonth.atDay(1)).toEpochDay()
                     },
                     onNext = {
                         val nextMonth = displayedMonth.plusMonths(1)
-                        followToday = false
+                        followToday = (nextMonth == YearMonth.from(today))
                         displayedMonthStr = nextMonth.toString()
-                        selectedEpochDay = (if (nextMonth == YearMonth.from(today)) today else nextMonth.atDay(1)).toEpochDay()
+                        selectedEpochDay = (if (followToday) today else nextMonth.atDay(1)).toEpochDay()
                     },
                     onToday = {
                         followToday = true
@@ -178,6 +179,7 @@ fun RocCalendarHome(
                     selectedDate = selectedDate,
                     monthSchedule = rocSchedules[displayedMonth.year],
                     compactVertical = compactVertical,
+                    fontScale = fontScale,
                     onSelectDate = { picked ->
                         followToday = (picked == today)
                         selectedEpochDay = picked.toEpochDay()
@@ -288,7 +290,10 @@ private fun RocHeroSummary(
                     text = "民國${RocCalendarRules.rocYear(selectedDate.year)}年",
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = CalSubInk
+                    color = CalSubInk,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Spacer(Modifier.width(6.dp))
                 Box(
@@ -394,6 +399,7 @@ private fun RocMonthGrid(
     selectedDate: LocalDate,
     monthSchedule: RocYearSchedule?,
     compactVertical: Boolean,
+    fontScale: Float,
     onSelectDate: (LocalDate) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -402,6 +408,7 @@ private fun RocMonthGrid(
     val totalDays = month.lengthOfMonth()
     val weekCount = (leadingBlanks + totalDays + 6) / 7
     val weekdays = listOf("日", "一", "二", "三", "四", "五", "六")
+    val compactRowHeight = (52.dp * fontScale).coerceAtLeast(52.dp)
 
     Column(
         modifier = modifier
@@ -433,7 +440,7 @@ private fun RocMonthGrid(
             }
             Row(
                 modifier = if (compactVertical) {
-                    Modifier.fillMaxWidth().height(50.dp)
+                    Modifier.fillMaxWidth().height(compactRowHeight)
                 } else {
                     Modifier.fillMaxWidth().weight(1f)
                 }
@@ -525,7 +532,9 @@ private fun RocDayCell(
                     text = date.dayOfMonth.toString(),
                     fontSize = 15.sp,
                     fontWeight = if (isToday || isHoliday) FontWeight.Bold else FontWeight.Medium,
-                    color = if (isToday) Color.White else CalInk
+                    color = if (isToday) Color.White else CalInk,
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
             if (isHoliday && !isToday && scheduleLoaded) {
@@ -533,7 +542,9 @@ private fun RocDayCell(
                     text = "休",
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
-                    color = CalSubInk
+                    color = CalSubInk,
+                    maxLines = 1,
+                    softWrap = false
                 )
             } else if (isMakeup) {
                 Text(
@@ -541,6 +552,8 @@ private fun RocDayCell(
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                     color = CalInk,
+                    maxLines = 1,
+                    softWrap = false,
                     modifier = Modifier
                         .border(0.8.dp, CalInk, RoundedCornerShape(3.dp))
                         .padding(horizontal = 2.dp)

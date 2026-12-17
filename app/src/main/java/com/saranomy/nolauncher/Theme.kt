@@ -1,6 +1,8 @@
 package com.saranomy.nolauncher
 
 import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.graphics.Color as AndroidColor
 import android.os.Build
 import android.view.View
@@ -9,7 +11,7 @@ import android.view.WindowManager
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
@@ -31,15 +33,24 @@ private val EInkColorScheme = lightColorScheme(
     outlineVariant = Color(0xFFCCCCCC)
 )
 
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
 fun applySystemBarsMode(window: Window, view: View, fullscreen: Boolean) {
     window.statusBarColor = AndroidColor.WHITE
     window.navigationBarColor = AndroidColor.WHITE
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-        window.attributes = window.attributes.apply {
-            layoutInDisplayCutoutMode = if (fullscreen) {
-                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-            } else {
-                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
+        val targetCutoutMode = if (fullscreen) {
+            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        } else {
+            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
+        }
+        if (window.attributes.layoutInDisplayCutoutMode != targetCutoutMode) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode = targetCutoutMode
             }
         }
     }
@@ -65,9 +76,10 @@ fun NoLauncherTheme(
 ) {
     val view = LocalView.current
     if (!view.isInEditMode) {
-        SideEffect {
-            val window = (view.context as Activity).window
-            applySystemBarsMode(window, view, fullscreen)
+        LaunchedEffect(view, fullscreen) {
+            view.context.findActivity()?.window?.let { window ->
+                applySystemBarsMode(window, view, fullscreen)
+            }
         }
     }
     MaterialTheme(

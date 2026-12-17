@@ -39,6 +39,10 @@ class WeatherRulesTest {
         val afterMidnight = Instant.parse("2026-12-03T16:02:00Z").toEpochMilli()
         val prevDayData = data().copy(date = city.today(beforeMidnight), fetchedAt = beforeMidnight)
         assertTrue(WeatherRules.shouldFetch(prevDayData, city, afterMidnight, beforeMidnight, false))
+
+        // If an attempt ALREADY failed today after midnight, 15-min cooldown must hold even while cached forecast is yesterday's.
+        val failedAfterMidnight = Instant.parse("2026-12-03T16:01:00Z").toEpochMilli()
+        assertFalse(WeatherRules.shouldFetch(prevDayData, city, afterMidnight, failedAfterMidnight, false))
     }
 
     @Test fun invalidValuesAndClockRollbackInvalidateCache() {
@@ -104,7 +108,7 @@ class WeatherRulesTest {
     @Test fun wttrParserRequiresExactDateIgnoresMalformedSiblingAndRejectsEmptyOrReversed() {
         val withMalformedSibling = """
             {
-              "current_condition": [{"temp_C": "19", "weatherCode": "296", "localObsDateTime": "2026-12-03 12:30 PM"}],
+              "current_condition": [{"temp_C": "19", "weatherCode": "296", "localObsDateTime": "2026-12-03 1:05 PM"}],
               "weather": [
                 "bad-sibling-row",
                 {"date": "2026-12-03", "mintempC": "18", "maxtempC": "22"}
@@ -116,7 +120,10 @@ class WeatherRulesTest {
         assertEquals(WeatherKind.RAIN, WeatherRules.kind(parsed.code))
         assertEquals(18.0, parsed.low, 0.01)
         assertEquals(22.0, parsed.high, 0.01)
+        // Single-digit hour (1:05 PM = 5 min ahead of 13:00 local `now`) must not trigger false stale.
         assertFalse(WeatherRules.isObservationStale(parsed, city, now))
+        // Observation > 2h old is stale.
+        assertTrue(WeatherRules.isObservationStale(parsed, city, parsed.observedAt!! + 3 * 60 * 60 * 1000L))
 
         val absentDate = """
             {

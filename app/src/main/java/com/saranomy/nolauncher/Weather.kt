@@ -9,6 +9,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -101,16 +103,16 @@ object WeatherRules {
 
     fun isObservationStale(data: WeatherForecast?, city: WeatherCity, now: Long): Boolean {
         if (data == null) return false
-        val obs = data.observedAt ?: return (now - data.fetchedAt !in 0 until CACHE_MS)
+        val obs = data.observedAt ?: return (now - data.fetchedAt !in -15 * 60 * 1000L until CACHE_MS)
         val obsDate = Instant.ofEpochMilli(obs).atZone(ZoneId.of(city.zone)).toLocalDate()
-        return obsDate != data.date || (now - obs) !in 0 until OBSERVATION_STALE_MS
+        return obsDate != data.date || (now - obs) !in -15 * 60 * 1000L until OBSERVATION_STALE_MS
     }
 
     fun shouldFetch(data: WeatherForecast?, city: WeatherCity, now: Long, lastAttempt: Long, force: Boolean): Boolean {
         val sinceAttempt = now - lastAttempt
         val cooldown = if (force) FORCE_COOLDOWN_MS else AUTO_COOLDOWN_MS
         if (lastAttempt != 0L && sinceAttempt in 0 until cooldown) {
-            val crossedMidnight = !force && data != null && data.date != city.today(now)
+            val crossedMidnight = !force && city.today(lastAttempt) != city.today(now)
             if (!crossedMidnight) return false
         }
         return force || !usable(data, city, now) || now - data!!.fetchedAt !in 0 until CACHE_MS
@@ -119,7 +121,7 @@ object WeatherRules {
 
 class WeatherRepository(
     context: Context,
-    private val httpGet: (String) -> String = { url -> NetworkUtil.httpGetBounded(url) },
+    private val httpGet: suspend (String) -> String = { url -> NetworkUtil.httpGetBounded(url) },
     private val clock: () -> Long = { System.currentTimeMillis() }
 ) {
     private val prefs = context.getSharedPreferences("weather", Context.MODE_PRIVATE)
@@ -152,11 +154,13 @@ class WeatherRepository(
         }
     }
 
-    fun forecast(city: WeatherCity): WeatherForecast {
+    suspend fun forecast(city: WeatherCity, persist: Boolean = true): WeatherForecast {
+        currentCoroutineContext().ensureActive()
         val data = try {
             fetchOpenMeteo(city)
         } catch (primaryErr: Exception) {
             if (primaryErr is CancellationException) throw primaryErr
+            currentCoroutineContext().ensureActive()
             try {
                 fetchWttrIn(city)
             } catch (fallbackErr: Exception) {
@@ -165,6 +169,12 @@ class WeatherRepository(
                 throw primaryErr
             }
         }
+        currentCoroutineContext().ensureActive()
+        if (persist) saveForecast(city, data)
+        return data
+    }
+
+    fun saveForecast(city: WeatherCity, data: WeatherForecast) {
         val encoded = JSONObject()
             .put("date", data.date.toString())
             .put("temp", data.temp)
@@ -177,10 +187,9 @@ class WeatherRepository(
                 if (data.observedAt != null) put("observedAt", data.observedAt)
             }
         prefs.edit().putString("forecast:${city.key}", encoded.toString()).apply()
-        return data
     }
 
-    private fun fetchOpenMeteo(city: WeatherCity): WeatherForecast {
+    private suspend fun fetchOpenMeteo(city: WeatherCity): WeatherForecast {
         val raw = httpGet(
             "https://api.open-meteo.com/v1/forecast?latitude=${city.latitude}&longitude=${city.longitude}" +
                 "&current=temperature_2m,weather_code&daily=temperature_2m_min,temperature_2m_max&temperature_unit=celsius&timezone=${encode(city.zone)}&forecast_days=2"
@@ -188,12 +197,12 @@ class WeatherRepository(
         return parseOpenMeteoForecast(raw, city, clock())
     }
 
-    private fun fetchWttrIn(city: WeatherCity): WeatherForecast {
+    private suspend fun fetchWttrIn(city: WeatherCity): WeatherForecast {
         val raw = httpGet("https://wttr.in/${city.latitude},${city.longitude}?format=j1")
         return parseWttrForecast(raw, city, clock())
     }
 
-    fun search(query: String): List<WeatherCity> {
+    suspend fun search(query: String): List<WeatherCity> {
         val raw = httpGet("https://geocoding-api.open-meteo.com/v1/search?name=${encode(query.trim())}&count=8&language=zh&format=json")
         val json = MiniJson.parseObject(raw)
         val rows = json.arr("results") ?: return emptyList()
@@ -233,7 +242,7 @@ class WeatherRepository(
     private fun encode(value: String) = URLEncoder.encode(value, "UTF-8")
 
     companion object {
-        private val WTTR_OBS_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd hh:mm a", Locale.ENGLISH)
+        private val WTTR_OBS_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd h:mm a", Locale.ENGLISH)
 
         fun parseOpenMeteoForecast(raw: String, city: WeatherCity, now: Long): WeatherForecast {
             val json = MiniJson.parseObject(raw)
@@ -337,7 +346,8 @@ class WeatherCoordinator(
     fun refreshIfNeeded(force: Boolean) {
         val targetCity = city
         val now = clock()
-        val key = targetCity.key to targetCity.today(now)
+        val today = targetCity.today(now)
+        val key = targetCity.key to today
         val cached = forecast?.takeIf { it.cityKey == targetCity.key } ?: repository.cached(targetCity)
         if (cached != null && forecast?.cityKey != targetCity.key) {
             forecast = cached
@@ -345,20 +355,25 @@ class WeatherCoordinator(
 
         if (inFlightJob?.isActive == true) return
         val lastAttempt = attemptsByCityDate[key] ?: 0L
+        if (!force && (lastAttempt == 0L || now - lastAttempt >= WeatherRules.FORCE_COOLDOWN_MS)) {
+            throttledNotice = false
+        }
         if (!WeatherRules.shouldFetch(cached, targetCity, now, lastAttempt, force)) {
             if (force) throttledNotice = true
             return
         }
 
         throttledNotice = false
+        attemptsByCityDate.keys.removeAll { it.first == targetCity.key && it.second != today }
         attemptsByCityDate[key] = now
         val reqGen = ++generation
         loading = true
         failed = false
         inFlightJob = scope.launch {
             try {
-                val result = withContext(Dispatchers.IO) { repository.forecast(targetCity) }
+                val result = repository.forecast(targetCity, persist = false)
                 if (reqGen == generation && targetCity.key == city.key) {
+                    repository.saveForecast(targetCity, result)
                     forecast = result
                     failed = false
                 }

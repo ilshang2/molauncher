@@ -1,11 +1,14 @@
 # 隱私與權限
 
-- **網路與系統狀態（`INTERNET`、`ACCESS_NETWORK_STATE`）**：向 Open-Meteo 傳送所選城市的座標／時區以取得即時天氣與當日預報，城市搜尋會傳送輸入的搜尋文字；另於頂部狀態列顯示 Wi-Fi 連線與系統電量狀態。無 GPS 定位權限。
-- **App 清單（`QUERY_ALL_PACKAGES`）**：查詢裝置上可啟動的 App，以顯示「全部 App」清單、灰階圖示及底部 6 個常用捷徑；無任何上傳清單程式碼。
+- **網路與系統狀態（`INTERNET`、`ACCESS_NETWORK_STATE`）**：
+  - **氣象**：向 `Open-Meteo`（及主服務失敗時的備援 `wttr.in`）傳送所選城市的座標／時區以取得即時天氣與當日高低溫，城市搜尋會向 `Open-Meteo` Geocoding 傳送輸入的搜尋文字。無 GPS 定位權限。
+  - **中華民國辦公日曆**：向 `cdn.jsdelivr.net/gh/ruyut/TaiwanCalendar`（及備援新北市政府開放資料 `data.ntpc.gov.tw`）依西元年取得公開假日表 JSON（不傳送任何個人資料）。
+  - 另於頂部狀態列顯示 Wi-Fi 連線與系統電量狀態。
+- **App 清單（`QUERY_ALL_PACKAGES`）**：查詢裝置上可啟動的 App，以顯示「全部 App」清單、灰階圖示及首頁常用捷徑；無任何上傳清單程式碼。
 - **小工具（`BIND_APPWIDGET`）**：由 Android 系統授權綁定使用者選取的第三方桌面小工具（如 Readest）。書名、封面與進度由該 App 提供；桌面不讀取其他 App 的私有資料庫。
 - **解除安裝要求（`REQUEST_DELETE_PACKAGES`）**：沿用上游功能，讓使用者從「全部 App」長按選單呼叫系統解除安裝流程。
-- **行事曆權限（`READ_CALENDAR`）**：Manifest 保留上游宣告，但本分支 E-Ink 精簡版首頁已移除「今日行程」區塊，不主動讀取或顯示行事曆資料。
+- **行事曆權限（`READ_CALENDAR`）**：Manifest 保留上游宣告，但本分支 E-Ink 精簡版首頁不使用 Android 個人行事曆資料庫；主題 3 及日期標註僅使用公開的中華民國辦公日曆表。
 - **無障礙服務（`HomeButtonOverlayService`，選用）**：沿用上游 BooksPad 左上角 Home 覆蓋按鈕功能，預設未啟用且不可擷取視窗內容；momoBOOK 透過 Magisk `momo_open_zram` 模組解除桌面劫持後不需啟用此服務。
-- **本機保存**：城市、天氣快取、小工具識別碼與 App 偏好排序存於 App 私有 `SharedPreferences`。
+- **本機保存**：城市、天氣快取、小工具識別碼、`888theme` 主題與自訂格子設定、中華民國行事曆年度快取及 App 偏好排序皆存於 App 私有 `SharedPreferences`。
 
 本專案沒有自建後端、分析 SDK 或廣告 SDK。發布 Issue 回報時，請遮蔽個人帳號、序號與裝置識別資料，切勿上傳完整系統備份或含個人 OAuth 憑證的設定檔。
