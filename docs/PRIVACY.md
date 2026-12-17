@@ -3,7 +3,9 @@
 - **網路與系統狀態（`INTERNET`、`ACCESS_NETWORK_STATE`）**：
   - **氣象**：向 `Open-Meteo`（及主服務失敗時的備援 `wttr.in`）傳送所選城市的座標／時區以取得即時天氣與當日高低溫，城市搜尋會向 `Open-Meteo` Geocoding 傳送輸入的搜尋文字。無 GPS 定位權限。
   - **中華民國辦公日曆**：向 `cdn.jsdelivr.net/gh/ruyut/TaiwanCalendar`（及備援新北市政府開放資料 `data.ntpc.gov.tw`）依西元年取得公開假日表 JSON（不傳送任何個人資料）。
+  - **待機背景圖庫**：僅於使用者手動點擊「抓 Bing 每日圖」或「抓隨機圖」時向 `www.bing.com`／`picsum.photos` 下載圖片（不傳送任何個人資料）。
   - 另於頂部狀態列顯示 Wi-Fi 連線與系統電量狀態。
+- **系統桌布與儲存（`SET_WALLPAPER`）**：僅於使用者主動選擇「設為待機背景」時寫入系統鎖定背景／本機相簿 `Pictures/Wallpaper`（已 Root 的 momoBOOK 裝置會同步寫入 `/sdcard/Wallpaper/` 與 `/data/mogu/1315464001.png`）。
 - **App 清單（`QUERY_ALL_PACKAGES`）**：查詢裝置上可啟動的 App，以顯示「全部 App」清單、灰階圖示及首頁常用捷徑；無任何上傳清單程式碼。
 - **小工具（`BIND_APPWIDGET`）**：由 Android 系統授權綁定使用者選取的第三方桌面小工具（如 Readest）。書名、封面與進度由該 App 提供；桌面不讀取其他 App 的私有資料庫。
 - **解除安裝要求（`REQUEST_DELETE_PACKAGES`）**：沿用上游功能，讓使用者從「全部 App」長按選單呼叫系統解除安裝流程。

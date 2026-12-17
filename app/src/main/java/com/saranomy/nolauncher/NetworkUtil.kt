@@ -21,7 +21,14 @@ object NetworkUtil {
         url: String,
         deadlineMs: Long = DEFAULT_DEADLINE_MS,
         maxBytes: Int = DEFAULT_MAX_BYTES
-    ): String = withTimeout(deadlineMs) {
+    ): String = String(httpGetBytesBounded(url, deadlineMs, maxBytes, accept = "application/json"), Charsets.UTF_8)
+
+    suspend fun httpGetBytesBounded(
+        url: String,
+        deadlineMs: Long = DEFAULT_DEADLINE_MS,
+        maxBytes: Int = DEFAULT_MAX_BYTES,
+        accept: String = "*/*"
+    ): ByteArray = withTimeout(deadlineMs) {
         withContext(Dispatchers.IO) {
             currentCoroutineContext().ensureActive()
             val deadlineNs = deadlineMs * 1_000_000L
@@ -38,7 +45,8 @@ object NetworkUtil {
                 val remainingMs = ((deadlineNs - (System.nanoTime() - startedNs)) / 1_000_000L).toInt().coerceAtLeast(1)
                 conn.connectTimeout = minOf(4_000, remainingMs)
                 conn.readTimeout = minOf(6_000, remainingMs)
-                conn.setRequestProperty("Accept", "application/json")
+                conn.instanceFollowRedirects = true
+                conn.setRequestProperty("Accept", accept)
                 conn.setRequestProperty("User-Agent", "molauncher/1.0")
                 val code = conn.responseCode
                 currentCoroutineContext().ensureActive()
@@ -67,7 +75,7 @@ object NetworkUtil {
                         if (total > maxBytes) throw IOException("Response exceeded byte limit ($maxBytes)")
                         out.write(buf, 0, read)
                     }
-                    out.toString(Charsets.UTF_8.name())
+                    out.toByteArray()
                 }
             } finally {
                 jobHandle?.dispose()

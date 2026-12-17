@@ -103,6 +103,7 @@ class DashboardActivity : ComponentActivity() {
     private val prefs by lazy { getSharedPreferences("dashboard", MODE_PRIVATE) }
     private val themePrefs by lazy { HomeThemePrefs(this) }
     private val rocCalendarRepo by lazy { RocCalendarRepository(this) }
+    private val standbyGalleryRepo by lazy { StandbyGalleryRepository(this) }
     private val weatherRepository by lazy { WeatherRepository(this) }
     private val weatherCoordinator by lazy { WeatherCoordinator(weatherRepository, scope) }
     private var now by mutableStateOf(ZonedDateTime.now())
@@ -113,6 +114,7 @@ class DashboardActivity : ComponentActivity() {
     private var chooseApps by mutableStateOf(false)
     private var chooseWidget by mutableStateOf(false)
     private var showThemeSettings by mutableStateOf(false)
+    private var showStandbyGallery by mutableStateOf(false)
     private var chooseProphetSlots by mutableStateOf(false)
     private var editingProphetToken by mutableStateOf<String?>(null)
     private var favorites by mutableStateOf(emptyList<String>())
@@ -183,6 +185,7 @@ class DashboardActivity : ComponentActivity() {
             chooseApps = savedInstanceState.getBoolean("dlg_apps", false)
             chooseWidget = savedInstanceState.getBoolean("dlg_widget", false)
             showThemeSettings = savedInstanceState.getBoolean("dlg_theme", false)
+            showStandbyGallery = savedInstanceState.getBoolean("dlg_standby", false)
             chooseProphetSlots = savedInstanceState.getBoolean("dlg_prophet_slots", false)
             editingProphetToken = savedInstanceState.getString("dlg_edit_token", null)
             pendingProvider = savedInstanceState.getString("pending_provider", null)
@@ -193,6 +196,7 @@ class DashboardActivity : ComponentActivity() {
                 chooseApps = false
                 chooseWidget = false
                 showThemeSettings = false
+                showStandbyGallery = false
                 chooseProphetSlots = false
                 editingProphetToken = null
             }
@@ -205,6 +209,7 @@ class DashboardActivity : ComponentActivity() {
         outState.putBoolean("dlg_apps", chooseApps)
         outState.putBoolean("dlg_widget", chooseWidget)
         outState.putBoolean("dlg_theme", showThemeSettings)
+        outState.putBoolean("dlg_standby", showStandbyGallery)
         outState.putBoolean("dlg_prophet_slots", chooseProphetSlots)
         outState.putString("dlg_edit_token", editingProphetToken)
         outState.putString("pending_provider", pendingProvider?.flattenToString())
@@ -300,6 +305,7 @@ class DashboardActivity : ComponentActivity() {
         chooseApps = false
         chooseWidget = false
         showThemeSettings = false
+        showStandbyGallery = false
         chooseProphetSlots = false
         editingProphetToken = null
     }
@@ -538,7 +544,7 @@ class DashboardActivity : ComponentActivity() {
             if (today.monthValue >= 10) ensureRocYearLoaded(today.year + 1, force = false)
         }
 
-        LaunchedEffect(fullscreenEnabled, showThemeSettings, chooseApps, chooseWidget, chooseProphetSlots, editingProphetToken) {
+        LaunchedEffect(fullscreenEnabled, showThemeSettings, showStandbyGallery, chooseApps, chooseWidget, chooseProphetSlots, editingProphetToken) {
             applySystemBarsMode(window, window.decorView, fullscreenEnabled)
         }
 
@@ -649,9 +655,17 @@ class DashboardActivity : ComponentActivity() {
                     yearsToRefresh.forEach { yr -> ensureRocYearLoaded(yr, force = true) }
                     if (now.monthValue >= 10) ensureRocYearLoaded(now.year + 1, force = true)
                 },
+                onOpenStandbyGallery = { showStandbyGallery = true },
                 onOpenAllApps = { startActivity(Intent(this@DashboardActivity, NoLauncher::class.java)) },
                 onOpenSystemSettings = { openApp("com.android.settings") },
                 onDismiss = { showThemeSettings = false }
+            )
+        }
+        if (showStandbyGallery) {
+            StandbyGalleryDialog(
+                repository = standbyGalleryRepo,
+                onMessage = ::message,
+                onDismiss = { showStandbyGallery = false }
             )
         }
         if (chooseProphetSlots) {

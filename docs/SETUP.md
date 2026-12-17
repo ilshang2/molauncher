@@ -42,3 +42,4 @@ adb shell "/debug_ramdisk/su -c 'cmd package set-home-activity local.momobook.da
 - **中華民國辦公日曆**：前景自動下載並快取整年假日／補班資料（30 天有效），於主題 1／2 顯示休假或下一國定假日倒數，並驅動主題 3 月曆視圖。
 - **時區捷徑**：點擊時區或預言家日報時鐘框可直接開啟系統「日期與時間」設定頁。
 - **常用 App**：主題 1／3 支援最多 6 個、主題 2 支援最多 9 個（含「全部 App」等內建捷徑），於「全部 App」分頁支援搜尋、排序、長按編輯與灰階／原色圖示切換。
+- **待機背景圖庫**：於「888theme 桌面主題設定」開啟「待機背景圖庫」，內建兩張 E-Ink 夕陽待機圖，可隨時點擊「抓 Bing 每日圖」或「抓隨機圖」擴充圖庫並一鍵設為待機背景；電腦端亦可用 `python3 momobook/scripts/fetch_standby_gallery.py bing`／`random`／`push` 批次抓圖與推送。

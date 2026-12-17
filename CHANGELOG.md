@@ -6,6 +6,10 @@ All notable changes to `tbdavid2019/molauncher` will be documented in this file.
 ## 2026-12-17
 
 ### Added
+- **待機背景圖庫、`Bing` 每日圖與隨機抓圖擴充（`StandbyGallery.kt`、`momobook/standby_gallery/`、`fetch_standby_gallery.py`、`prepare_eink_standby.py`）**：
+  - 將「哆啦A夢夕陽」與「探險活寶夕陽」裁除底部截圖黑條並轉為 `1264 × 1680` 16 階灰階 E-Ink PNG，納入 `momobook/standby_gallery/` 與桌面內建圖庫（`app/src/main/assets/standby/`）。
+  - 擴充 `prepare_eink_standby.py` 支援 `--mode photo`（全滿裁切與 Floyd-Steinberg 16 階灰階抖動），並新增 `momobook/scripts/fetch_standby_gallery.py` 支援電腦端抓取 Bing 每日圖、Picsum 隨機圖與一鍵推送至 momoBOOK。
+  - 桌面設定新增「待機背景圖庫」介面，支援在裝置端直接抓 **Bing 每日圖**／**隨機圖片** 轉為 `1264×1680` 灰階圖擴充圖庫，並支援 Root 裝置一鍵寫入 `/data/mogu/1315464001.png` 與 `/sdcard/Wallpaper/`（或一般 Android 存至 `Pictures/Wallpaper` 與設定鎖定背景）。
 - **`888theme` 多主題首頁架構（`HomeTheme.kt`、`Theme888Dialogs.kt`、`DashboardActivity.kt`）**：
   - 建立可擴充的主題註冊表 `HomeThemeRegistry` 與偏好設定 `HomeThemePrefs`，支援切換 `主題 1`、`主題 2`…`主題 n`。
   - 完整保留原有「主題 1 · 經典閱讀儀表板」（日期氣象、繼續閱讀 AppWidget、6 格常用應用），僅於頂部列新增 `主題` 設定入口。

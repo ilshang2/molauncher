@@ -65,6 +65,7 @@ fun Theme888SettingsDialog(
     onOpenClassicFavorites: () -> Unit,
     onOpenWidgetPicker: () -> Unit,
     onRefreshRocCalendar: () -> Unit,
+    onOpenStandbyGallery: () -> Unit,
     onOpenAllApps: () -> Unit,
     onOpenSystemSettings: () -> Unit,
     onDismiss: () -> Unit
@@ -184,6 +185,13 @@ fun Theme888SettingsDialog(
 
                 HorizontalDivider(color = Color(0xFFCCCCCC))
 
+                SettingsLinkRow(
+                    title = "待機背景圖庫（內建 / Bing 每日圖 / 隨機圖）",
+                    subtitle = "內建哆啦A夢／探險活寶夕陽圖，支援抓取 Bing 每日圖與隨機圖擴充並套用"
+                ) {
+                    onDismiss()
+                    onOpenStandbyGallery()
+                }
                 SettingsLinkRow(title = "開啟全部應用程式", subtitle = "瀏覽、搜尋與管理所有已安裝 App") {
                     onDismiss()
                     onOpenAllApps()
