@@ -799,13 +799,13 @@ class DashboardActivity : ComponentActivity() {
                         Spacer(Modifier.width(6.dp))
                         Box(
                             Modifier
-                                .widthIn(max = 110.dp)
+                                .widthIn(max = 136.dp)
                                 .border(1.dp, InkTheme.Divider, RoundedCornerShape(4.dp))
-                                .padding(horizontal = 4.dp, vertical = 1.dp)
+                                .padding(horizontal = 5.dp, vertical = 2.dp)
                         ) {
                             Text(
                                 rocBadge,
-                                fontSize = 10.5.sp,
+                                fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = InkTheme.Ink,
                                 maxLines = 1,
@@ -828,14 +828,14 @@ class DashboardActivity : ComponentActivity() {
                 val bottomLine = if (lunar.isNotEmpty()) "$clockText · $lunar" else clockText
                 Text(
                     bottomLine,
-                    fontSize = 12.sp,
+                    fontSize = 14.5.sp,
                     fontWeight = FontWeight.Medium,
                     color = InkTheme.SubInk,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Box(Modifier.padding(horizontal = 14.dp).width(1.5.dp).height(66.dp).background(InkTheme.Divider))
+            Box(Modifier.padding(horizontal = 14.dp).width(1.5.dp).height(76.dp).background(InkTheme.Divider))
             WeatherPanel(now, weatherCoordinator, weatherRepository, Modifier.weight(1f))
         }
     }
@@ -859,7 +859,7 @@ class DashboardActivity : ComponentActivity() {
                 Column(Modifier.padding(vertical = 8.dp)) {
                     Text("可將 Readest 閱讀進度或任意系統小工具固定於此。", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = InkTheme.Ink)
                     Spacer(Modifier.height(4.dp))
-                    Text("點擊右上「選擇小工具」即可綁定。", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = InkTheme.SubInk)
+                    Text("點擊右上「選擇小工具」即可綁定。", fontSize = 14.5.sp, fontWeight = FontWeight.Medium, color = InkTheme.SubInk)
                 }
             } else key(widgetId, widgetRefresh) {
                 AndroidView(factory = {
@@ -901,7 +901,7 @@ class DashboardActivity : ComponentActivity() {
                     if (subtitle.isNotEmpty()) {
                         Text(
                             " · $subtitle",
-                            fontSize = 13.sp,
+                            fontSize = 14.5.sp,
                             fontWeight = FontWeight.Medium,
                             color = InkTheme.SubInk,
                             maxLines = 1,
@@ -920,7 +920,7 @@ class DashboardActivity : ComponentActivity() {
     @Composable private fun FavoritesDock(compactHeight: Boolean = false) {
         val chosen = favorites.mapNotNull { pkg -> apps.find { it.packageName == pkg } }.take(maxClassicFavorites)
         val compactDock = compactHeight && chosen.size > 6
-        val cardHeight = if (compactDock) 106.dp else 128.dp
+        val cardHeight = if (compactDock) 104.dp else 128.dp
         val rowSpacing = if (compactDock) 10.dp else 12.dp
         Column(Modifier.fillMaxWidth()) {
             if (chosen.isEmpty()) {
@@ -959,7 +959,7 @@ class DashboardActivity : ComponentActivity() {
                 Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.End) {
                     Text(
                         "編輯（長按圖示亦可）",
-                        fontSize = 12.sp,
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.Medium,
                         color = InkTheme.SubInk,
                         modifier = Modifier.clickable { chooseApps = true }.padding(horizontal = 6.dp, vertical = 4.dp)

@@ -63,7 +63,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private val CalInk = Color.Black
-private val CalSubInk = Color(0xFF222222)
+private val CalSubInk = Color(0xFF1A1A1A)
 private val CalHolidayBg = Color(0xFFEDEDED)
 private val CalGridLine = Color(0xFFBBBBBB)
 private val CalGrayscale = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
@@ -288,7 +288,7 @@ private fun RocHeroSummary(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = "民國${RocCalendarRules.rocYear(selectedDate.year)}年",
-                    fontSize = 12.5.sp,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = CalSubInk,
                     maxLines = 1,
@@ -303,7 +303,7 @@ private fun RocHeroSummary(
                 ) {
                     Text(
                         text = dayStatus,
-                        fontSize = 11.sp,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         color = CalInk,
                         maxLines = 1,
@@ -332,7 +332,7 @@ private fun RocHeroSummary(
                     if (selectedSchedule == null && selectedState == RocYearLoadState.FAILED) "點此重新下載 ${selectedDate.year} 年行事曆"
                     else "點此設定日期與時區"
                 },
-                fontSize = 11.5.sp,
+                fontSize = 13.5.sp,
                 fontWeight = FontWeight.Medium,
                 color = CalSubInk,
                 maxLines = 1,
@@ -607,7 +607,7 @@ private fun RocMonthHighlightsBar(
     ) {
         Text(
             text = summary,
-            fontSize = 12.sp,
+            fontSize = 14.sp,
             fontWeight = FontWeight.Medium,
             color = CalSubInk,
             maxLines = 2,
@@ -618,7 +618,7 @@ private fun RocMonthHighlightsBar(
             Spacer(Modifier.width(8.dp))
             Text(
                 text = schedule.source,
-                fontSize = 11.sp,
+                fontSize = 13.sp,
                 color = CalSubInk
             )
         }
@@ -681,7 +681,7 @@ private fun RocQuickDock(
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = app.label,
-                    fontSize = 12.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = CalInk,
                     maxLines = 1,

@@ -107,18 +107,18 @@ fun WeatherPanel(
             }
             Text(
                 text = statusLine,
-                fontSize = 12.sp,
+                fontSize = 14.5.sp,
                 fontWeight = FontWeight.Medium,
-                color = Color(0xFF1A1A1A),
+                color = Color.Black,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             val sourceUrl = if (today.source == WeatherForecast.SOURCE_WTTR) "https://wttr.in/" else "https://open-meteo.com/"
             Text(
                 text = if (coordinator.throttledNotice) "剛更新過 · ${today.source}" else today.source,
-                fontSize = 11.sp,
+                fontSize = 13.5.sp,
                 fontWeight = FontWeight.Medium,
-                color = Color(0xFF444444),
+                color = Color(0xFF1A1A1A),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.clickable {
@@ -141,7 +141,7 @@ fun WeatherPanel(
                     failed -> "更新失敗，點擊重試"
                     else -> "點擊此處查詢天氣"
                 },
-                fontSize = 12.sp,
+                fontSize = 14.5.sp,
                 fontWeight = FontWeight.Medium,
                 color = Color(0xFF1A1A1A),
                 maxLines = 1,

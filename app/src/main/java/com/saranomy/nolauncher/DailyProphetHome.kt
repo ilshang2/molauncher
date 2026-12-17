@@ -64,8 +64,8 @@ data class ProphetSlotUi(
     val appIcon: ImageBitmap?
 )
 
-private val ProphetInk = Color(0xFF111111)
-private val ProphetSubInk = Color(0xFF444444)
+private val ProphetInk = Color.Black
+private val ProphetSubInk = Color(0xFF1A1A1A)
 private val ProphetRule = Color(0xFF222222)
 private val ProphetGrayscale = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
 
@@ -207,8 +207,7 @@ private fun ProphetStatusStrip(
     ) {
         Text(
             text = "NO. 9¾ · 魔法部特刊",
-            fontFamily = FontFamily.Serif,
-            fontSize = 13.sp,
+            fontSize = 14.sp,
             fontWeight = FontWeight.Medium,
             color = ProphetSubInk,
             maxLines = 1,
@@ -220,8 +219,7 @@ private fun ProphetStatusStrip(
         val chargePrefix = if (batteryCharging) "⚡" else ""
         Text(
             text = "$netLabel $chargePrefix$pctLabel",
-            fontFamily = FontFamily.Serif,
-            fontSize = 13.sp,
+            fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold,
             color = ProphetInk
         )
@@ -264,7 +262,7 @@ private fun ProphetMasthead() {
             ) {
                 Text(
                     text = "預言家日報",
-                    fontSize = 13.sp,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color.White,
                     letterSpacing = 1.sp
@@ -273,9 +271,8 @@ private fun ProphetMasthead() {
             Spacer(Modifier.width(8.dp))
             Text(
                 text = "魔法界最具權威的閱讀首頁",
-                fontFamily = FontFamily.Serif,
-                fontStyle = FontStyle.Italic,
-                fontSize = 13.5.sp,
+                fontSize = 14.5.sp,
+                fontWeight = FontWeight.Medium,
                 color = ProphetSubInk,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -329,8 +326,7 @@ private fun ProphetTimeSection(
         ) {
             Text(
                 text = "✦ 魔法時刻 · WIZARDING TIME",
-                fontFamily = FontFamily.Serif,
-                fontSize = 13.sp,
+                fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 0.6.sp,
                 color = ProphetInk,
@@ -341,8 +337,8 @@ private fun ProphetTimeSection(
             Text(
                 text = edition,
                 fontFamily = FontFamily.Serif,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
                 letterSpacing = 0.6.sp,
                 color = ProphetSubInk
             )
@@ -432,9 +428,8 @@ private fun ProphetTimeSection(
             ) {
                 Text(
                     text = quote,
-                    fontFamily = FontFamily.Serif,
-                    fontStyle = FontStyle.Italic,
-                    fontSize = 13.5.sp,
+                    fontSize = 14.5.sp,
+                    fontWeight = FontWeight.Medium,
                     color = ProphetSubInk,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -462,8 +457,7 @@ private fun DateDetailsColumn(
     ) {
         Text(
             text = dateText,
-            fontFamily = FontFamily.Serif,
-            fontSize = 19.sp,
+            fontSize = 20.sp,
             fontWeight = FontWeight.Bold,
             color = ProphetInk,
             maxLines = 1,
@@ -478,7 +472,7 @@ private fun DateDetailsColumn(
             ) {
                 Text(
                     text = weekdayText,
-                    fontSize = 13.sp,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = ProphetInk,
                     maxLines = 1,
@@ -489,8 +483,8 @@ private fun DateDetailsColumn(
             Text(
                 text = engDateText,
                 fontFamily = FontFamily.Serif,
-                fontSize = 13.5.sp,
-                fontWeight = FontWeight.Medium,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
                 color = ProphetSubInk,
                 maxLines = 1,
                 softWrap = false
@@ -499,7 +493,7 @@ private fun DateDetailsColumn(
         Spacer(Modifier.height(3.dp))
         Text(
             text = holidayLine,
-            fontSize = 13.sp,
+            fontSize = 14.sp,
             fontWeight = FontWeight.Medium,
             color = ProphetSubInk,
             maxLines = 1,
@@ -534,8 +528,7 @@ private fun ProphetAppsSectionHeader() {
         HorizontalDivider(thickness = 1.dp, color = ProphetInk, modifier = Modifier.weight(1f))
         Text(
             text = "  ✦ 魔法程式目錄 · APPS ✦  ",
-            fontFamily = FontFamily.Serif,
-            fontSize = 13.5.sp,
+            fontSize = 14.5.sp,
             fontWeight = FontWeight.Bold,
             letterSpacing = 0.8.sp,
             color = ProphetInk
@@ -619,8 +612,8 @@ private fun ProphetAppTile(
         val lineIconSize = if (spacious) 46.dp else 38.dp
         val appIconSize = if (spacious) 50.dp else 40.dp
         val titleBaseSize = if (spacious) 19.sp else 16.sp
-        val titleMinSize = if (spacious) 13.5.sp else 12.sp
-        val subtitleSize = if (spacious) 13.sp else 11.5.sp
+        val titleMinSize = if (spacious) 14.sp else 12.5.sp
+        val subtitleSize = if (spacious) 14.sp else 12.5.sp
 
         if (slot == null) {
             Column(
@@ -635,7 +628,7 @@ private fun ProphetAppTile(
                 )
                 Text(
                     text = "加入程式",
-                    fontSize = 13.5.sp,
+                    fontSize = 14.sp,
                     color = ProphetSubInk
                 )
             }
@@ -710,7 +703,7 @@ private fun ProphetFooter(
             Spacer(Modifier.width(5.dp))
             Text(
                 text = "桌面設定",
-                fontSize = 13.sp,
+                fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
                 color = ProphetInk
             )
@@ -725,7 +718,7 @@ private fun ProphetFooter(
         ) {
             Text(
                 text = "全部 App",
-                fontSize = 13.sp,
+                fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
                 color = ProphetInk
             )
@@ -733,8 +726,7 @@ private fun ProphetFooter(
         Spacer(Modifier.width(8.dp))
         Text(
             text = "第 ${BuildConfig.VERSION_CODE} 版 · $editionDeviceName",
-            fontFamily = FontFamily.Serif,
-            fontSize = 12.sp,
+            fontSize = 13.5.sp,
             fontWeight = FontWeight.Medium,
             color = ProphetSubInk,
             textAlign = TextAlign.End,
