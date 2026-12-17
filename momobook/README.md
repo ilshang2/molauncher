@@ -492,6 +492,8 @@ rm -f /data/local/tmp/standby_calendar.png
 
 > 若日後要恢復原廠 `momoBOOK` 待機畫面，只需在桌面「全部 App」開啟原廠設定（`com.moan.setting`）重選系統桌布，或將 `/vendor/media/standby.png` 複製回 `/data/mogu/1315464001.png` 即可。
 
+> **若使用於彩色電子紙主機（Kaleido 3）**：[prepare_eink_standby.py](scripts/prepare_eink_standby.py) 另支援 `--mode kaleido3 --size WxH`（套用 R3 配方：對比 `1.20`、亮度 `0.985`、亮度層銳化 `1.8x`，不提亮暗部、不增豔、不抬高黑位）；完整彩色機注意事項見 [docs/EINK_DESIGN.md](../docs/EINK_DESIGN.md)，切勿將本資料夾之單色 momoBOOK `boot` / SPL 刷機腳本跨刷至彩色機型。
+
 ---
 
 ## 十、整機驗收檢查與還原

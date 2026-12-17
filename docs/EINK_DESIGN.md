@@ -48,3 +48,39 @@
   - 未綁定小工具或常用數 `<= 6` 時卡片維持 `128.dp`；當 **已綁定系統小工具（`176.dp`）且常用應用 > 6 個（最多 9 個）** 時，自動調整卡片高為 `104.dp`（字級 `18.sp`），確保整頁 **一屏完整顯示不觸發捲動**。
 - **主題 3 共用限制**：月曆下方橫排 Quick Dock 嚴格取前 `6` 個（`.take(6)`），以免擠壓 7 欄月曆格子。
 - **靜態高對比框線與捲軸**：對話框統一使用 `EInkDialogFrame`（`2.dp` 純黑外框），長列表必搭配 `einkVerticalScrollbar` / `einkLazyListScrollbar`（純黑捲軸軌道指示器）與底部滑動提示，不可僅依賴無邊框的 Android 陰影彈窗或隱藏捲軸。
+
+---
+
+## 4. 彩色電子紙（Kaleido 3）主機改版與待機圖注意事項（R3 配方）
+
+若人類開發者或 AI 代理將 `molauncher` 閱讀桌面應用到 **彩色電子紙主機（例如 Kaleido 3 / Color E-Ink 機型）**，**切勿直接沿用單色版的全灰階管線或底層刷機腳本**，請遵守以下硬體物理限制與 R3 配方：
+
+### 4.1 待機圖「R3 配方」（解決彩色 E-Ink 灰、糊、平）
+Kaleido 3 螢幕表層多了一層 RGB 彩色濾光陣列（CFA），先天反射率低、邊緣容易混色發霧。一般直覺的強化手段（暗部提亮、拉高飽和、全域 RGB 銳化）在 CFA 上反而會讓黑底變灰或文字長出紅藍彩邊。經硬體管線逆向定案的 **R3 配方**：
+
+- **對比度（Contrast）**：**`1.20`**
+- **亮度（Brightness）**：**`0.985`**（抑制過曝泛白，同時不抬高任何黑階）
+- **只銳化亮度層（Luminance-only Sharpening）**：**`1.8x`**（僅在 `YCbCr` / `Lab` 的 `Y` 或 `L*` 亮度通道進行銳化，`Cb` / `Cr` 色度通道完全不動）
+- **四大禁令**：
+  1. **不要暗部提亮**（No shadow lifting）
+  2. **不要增豔／拉高飽和度**（No saturation/vibrance boost）
+  3. **不要抬高黑位**（Zero black-level lift，`Y=0` 必須保持為 `0`）
+  4. **禁止對 RGB 三通道同步銳化**（會直接在 CFA 子像素上產生彩邊 Color Fringing）
+- **成果**：零黑位上浮、零彩邊，線條與圖片質感紮實得像印刷品。
+
+> **給人類直接貼給 AI 的現成 Prompt**：
+> `Kaleido 3 待機圖增強：對比 1.20、亮度 0.985、亮度層銳化 1.8x，不要暗部提亮、不要增豔、不要抬高黑位。`
+
+實作腳本已整合至 [`prepare_eink_standby.py`](../momobook/scripts/prepare_eink_standby.py)（使用 `--mode kaleido3` 與目標解析度 `--size WxH`）：
+
+```sh
+uvx --from pillow python momobook/scripts/prepare_eink_standby.py --mode kaleido3 --size 1404x1872 input.jpg standby_kaleido3.png
+```
+
+### 4.2 改裝「彩色版主機」的四大開發注意事項
+1. **絕對禁止跨機刷寫單色 `momobook/` 底層腳本**：`momobook/` 的 SPL Loader 修補、`01_backup_device.sh`、`02_root_and_modules.sh`、`momo_open_zram` 模組僅適用單色 `momoBOOK（Moaan EPD108 / RK3566）`。彩色主機僅可共用 `app/` 閱讀桌面 APK 與本指南之圖像公式，切忌跨型號刷寫 `boot` 或 Loader。
+2. **UI 文字與邊框仍須維持 100% 純黑＋純白底（勿改彩色字）**：Kaleido 3 的色彩層解析度約僅黑白亮度層的一半（約 `150ppi` vs `300ppi`）。若將選單字體、框線或分割線改成彩色或 `#444444` 灰階，會立刻落在彩濾點陣上造成糊邊與彩霧；**只有 App 圖示、閱讀小工具書籍封面與待機圖才使用彩色，文字與框線務必保持 `#000000` / `#1A1A1A`**。
+3. **圖示與書封保留原色（關閉去色濾鏡）**：
+   - 在彩色主機使用主題 1／主題 3 時，於「全部 App → 設定」保持關閉「黑白圖示」；若使用主題 2《預言家日報》，可在 `888theme` 關閉「魔法線條向量圖示」直接呈現原色灰階圖（如移植給純彩色機型，`DailyProphetHome` / `AppItem` / `StandbyGallery.kt` 應移除 `setToSaturation(0f)` 飽和度歸零濾鏡，並將 `StandbyGallery.kt` 轉檔管線切換為 R3 配方而非 `4-bit` 灰階抖動）。
+4. **確認目標彩色機型的實際面板解析度與待機檔路徑**：各廠彩色機型尺寸不同（常見 7 吋 `1264×1680`、7.8 吋 `1404×1872`、10.3 吋 `1860×2480` 等），且 `/data/mogu/1315464001.png` 為 momoBOOK 專屬系統路徑，移植時應先用 `adb shell wm size` 與系統鎖屏／相簿路徑確認後再套用。
+

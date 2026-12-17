@@ -96,7 +96,7 @@ molauncher/
 │   │   ├── patch_rk356x_spl_loader.py     # 解除 RK356x SPL Loader 32MB 0xCC 讀取遮蔽（RAM-only）
 │   │   ├── patch_microg_installer.py      # 修補 microG Installer Revived 支援 GmsCore v0.3.18+
 │   │   ├── convert_kindle_font.py         # 轉換 .otf → .ttf 並保留 Kindle 原生字型 name 表
-│   │   ├── prepare_eink_standby.py        # 將行事曆或直式圖轉為 1264×1680 E-Ink 灰階待機 PNG（支援 document/photo 模式）
+│   │   ├── prepare_eink_standby.py        # 將行事曆或直式圖轉為 1264×1680 E-Ink 待機 PNG（支援黑白 document/photo 及彩色 kaleido3 R3 配方）
 │   │   └── fetch_standby_gallery.py       # 抓取 Bing 每日圖與隨機圖擴充待機圖庫，並可推送套用至 momoBOOK
 │   ├── standby_gallery/             # 內建與擴充之 1264×1680 E-Ink 待機背景圖庫
 │   ├── patches/                     # 相對於上游 victorsue0891/molauncher 的獨立補丁存檔

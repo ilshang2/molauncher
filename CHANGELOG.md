@@ -12,6 +12,7 @@ All notable changes to `tbdavid2019/molauncher` will be documented in this file.
 - **主題 1 常用應用擴充至 9 格 ＋ 主題 2 字級放大與頁尾全部 App 捷徑（`DashboardActivity.kt`、`DailyProphetHome.kt`、`AppItem.kt`、`WeatherPanel.kt`、`RocCalendarHome.kt`）**：
   - 主題 1 常用應用上限從 6 格擴充至 9 格（3×3）；未綁定小工具時維持 `128dp` 卡片滿版呈現，若同時已綁定小工具且選擇超過 6 個，自動調整卡片高為 `104dp` 維持免捲動瀏覽；主題 3 底部快速啟動鎖定顯示前 6 個避免擠壓月曆。
   - 抽出共用 `AutoFitSingleLineText` 自動縮字防截斷機制，將主題 2《預言家日報》App 格主字提升至 `19sp`、圖示放大至 `46–50dp`，並於頁尾「桌面設定」旁新增「全部 App」按鈕。
+  - 新增彩色電子紙（Kaleido 3）R3 待機增強模式與移植指南（`prepare_eink_standby.py --mode kaleido3`、`docs/EINK_DESIGN.md`、`momobook/README.md`、`AGENTS.md`）：實作並記錄「對比 `1.20`、亮度 `0.985`、亮度層 `Y` 通道銳化 `1.8x`（零黑位上浮、零暗部提亮、零增豔、零彩邊）」配方與對應 AI Prompt，同時明定彩色主機文字仍採純黑白通道及禁跨刷單色 `boot`／SPL 規範。
   - 主題設定、魔法程式目錄、編輯格子、常用應用／小工具選擇器與待機背景圖庫全面改採 `EInkDialogFrame`（`2.dp` 黑框、純黑垂直捲軸、底部滑動提示，並將字體選單改為三欄並排精簡佈局，避免下方設定被捲動隱藏）。
   - 待機背景圖庫對話框調整列表高度上限（`360dp -> 440dp`），解決第一列卡片副標邊緣裁切並通過實機 Bing 抓圖驗證。
 - **待機背景圖庫、`Bing` 每日圖與隨機抓圖擴充（`StandbyGallery.kt`、`momobook/standby_gallery/`、`fetch_standby_gallery.py`、`prepare_eink_standby.py`）**：

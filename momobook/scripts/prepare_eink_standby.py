@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
-from PIL import Image, ImageChops, ImageOps
+from PIL import Image, ImageChops, ImageEnhance, ImageOps
 
 
 TARGET_SIZE = (1264, 1680)
@@ -104,6 +104,25 @@ def eink_tone_map(img: Image.Image, holiday_gray: int = 234) -> Image.Image:
     return out
 
 
+def kaleido3_r3_enhance(
+    img: Image.Image,
+    contrast: float = 1.20,
+    brightness: float = 0.985,
+    luma_sharpen: float = 1.8,
+) -> Image.Image:
+    """Apply the Kaleido 3 R3 recipe: contrast 1.20, brightness 0.985, luminance-only 1.8x sharpening.
+
+    Processes only the Y (luminance) channel in YCbCr and keeps Cb/Cr untouched so there is
+    zero saturation boost, zero color fringing, zero shadow lifting, and zero black-level lift.
+    """
+    ycbcr = img.convert("YCbCr")
+    y, cb, cr = ycbcr.split()
+    y = ImageEnhance.Contrast(y).enhance(contrast)
+    y = ImageEnhance.Brightness(y).enhance(brightness)
+    y = ImageEnhance.Sharpness(y).enhance(luma_sharpen)
+    return Image.merge("YCbCr", (y, cb, cr)).convert("RGB")
+
+
 def convert_to_standby(
     src: Path,
     dst: Path,
@@ -119,6 +138,11 @@ def convert_to_standby(
             fitted = ImageOps.fit(trimmed, size, method=Image.Resampling.LANCZOS)
             toned = eink_photo_tone(fitted)
             canvas = toned.convert("RGBA")
+        elif mode == "kaleido3":
+            trimmed = trim_dark_bars(img)
+            fitted = ImageOps.fit(trimmed, size, method=Image.Resampling.LANCZOS)
+            enhanced = kaleido3_r3_enhance(fitted)
+            canvas = enhanced.convert("RGBA")
         else:
             trimmed = trim_uniform_margin(img)
             toned = eink_tone_map(trimmed, holiday_gray=holiday_gray)
@@ -143,9 +167,14 @@ def main() -> None:
     parser.add_argument("output", type=Path, help="Output PNG path")
     parser.add_argument(
         "--mode",
-        choices=("document", "photo"),
+        choices=("document", "photo", "kaleido3"),
         default="document",
-        help="document: white-margin calendar tone map; photo: full-bleed 16-gray dithered wallpaper",
+        help="document: white-margin 16-gray; photo: full-bleed 16-gray dither; kaleido3: color E-Ink R3 luminance recipe",
+    )
+    parser.add_argument(
+        "--size",
+        default="1264x1680",
+        help="Target WxH output resolution (default: 1264x1680 for momoBOOK; override for Kaleido 3 panels)",
     )
     parser.add_argument(
         "--margin",
@@ -160,9 +189,11 @@ def main() -> None:
         help="Grayscale level (0-255) for colored holiday cells (default: 234)",
     )
     args = parser.parse_args()
+    w_str, h_str = args.size.lower().split("x", 1)
     convert_to_standby(
         args.input,
         args.output,
+        size=(int(w_str), int(h_str)),
         margin=args.margin,
         holiday_gray=args.holiday_gray,
         mode=args.mode,
